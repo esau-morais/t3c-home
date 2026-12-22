@@ -1,0 +1,2635 @@
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index 467f28b40e..3464068d6f 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -367,6 +367,7 @@ import {
+   type ComposerPromptHistory,
+ } from "./chat/composerPromptHistory";
+ import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
++import { HomeWidgets } from "./home/HomeDashboard";
+ import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
+ import { pendingDraftWork } from "./chat/pendingDraftWork";
+ import {
+@@ -428,6 +429,7 @@ import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEn
+ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
+ import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
+ import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
++import { ComposerThreadMeters } from "./chat/ComposerThreadMeters";
+ import { ComposerSurface } from "./chat/ComposerSurface";
+ import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
+ import {
+@@ -2239,6 +2241,7 @@ export default function ChatView(props: ChatViewProps) {
+           providerSubagentModels,
+           reportedModelSelection,
+         );
++  const showComposerThreadMeters = isServerThread && !embedded;
+   const showComposerContextStrip =
+     !embedded &&
+     shouldShowComposerContextStrip({
+@@ -4278,6 +4281,7 @@ export default function ChatView(props: ChatViewProps) {
+             />
+             <div
+               {...conversationArea}
++              data-draft-hero={isDraftHeroState ? "" : undefined}
+               onPointerDownCapture={(event) => {
+                 if (!event.isPrimary || event.button !== 0) return;
+                 lockSelectionDuringTimelineDrag(composerOverlayElement, view);
+@@ -4427,8 +4431,11 @@ export default function ChatView(props: ChatViewProps) {
+               data-chat-composer-overlay="true"
+               className={cn(
+                 TIMELINE_SELECTION_DRAG_LOCK_CLASS,
++                "scrollbar-gutter-both",
+                 isDraftHeroState
+-                  ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
++                  ? embedded
++                    ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
++                    : "pointer-events-none absolute inset-0 z-20 flex flex-col overflow-y-auto before:shrink-0 before:basis-[max(0px,calc(34%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
+                   : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2",
+               )}
+             >
+@@ -4467,7 +4474,9 @@ export default function ChatView(props: ChatViewProps) {
+                   >
+                     <ChildThreadApprovals threadRef={activeThreadRef} />
+                     <div className="relative">
+-                      <ComposerSurface.Shell contextRow={showComposerContextStrip}>
++                      <ComposerSurface.Shell
++                        contextRow={showComposerContextStrip || showComposerThreadMeters}
++                      >
+                         <ComposerSurface.Host
+                           inert={queuedRunEdit.isSaving}
+                           aria-busy={queuedRunEdit.isSaving}
+@@ -4743,6 +4752,17 @@ export default function ChatView(props: ChatViewProps) {
+                                 />
+                               </div>
+                             )}
++                            {showComposerThreadMeters ? (
++                              <ComposerThreadMeters
++                                contextWindow={activeContextWindow}
++                                providerInstanceId={activeProviderInstanceId}
++                                model={activeUsageModel}
++                                providers={providerStatuses}
++                                sources={
++                                  serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES
++                                }
++                              />
++                            ) : null}
+                           </div>
+                         </div>
+                       </ComposerSurface.Shell>
+@@ -4761,6 +4781,13 @@ export default function ChatView(props: ChatViewProps) {
+                   </div>
+                 </div>
+               </div>
++              {isDraftHeroState && !embedded ? (
++                <div className="chat-composer-lane pointer-events-auto w-full grow bg-linear-to-b from-transparent via-background/70 via-20% to-background">
++                  <div className="mx-auto w-full max-w-(--chat-content-max-width)">
++                    <HomeWidgets />
++                  </div>
++                </div>
++              ) : null}
+             </div>
+ 
+             {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser ? (
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+index 17d771e777..57886bf7e6 100644
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -271,6 +271,7 @@ import {
+   useSidebarOutlines,
+ } from "./sidebar/SidebarThreadGroup";
+ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
++import { SidebarEnvironmentSwitcher } from "./sidebar/SidebarEnvironmentSwitcher";
+ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
+ import { onNavigationBlocked } from "../lib/navigationBlockers";
+ import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
+@@ -4518,7 +4519,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+           ) : null}
+         </SidebarGroup>
+       </SidebarContent>
+-      <SidebarChromeFooter isElectron={isElectron} />
++      <SidebarChromeFooter
++        isElectron={isElectron}
++        environmentSwitcher={
++          <SidebarEnvironmentSwitcher
++            environments={environments}
++            excludedEnvironmentIds={excludedEnvironmentIds}
++            onChange={changeEnvironmentFilter}
++            contentRef={sidebarContentRef}
++          />
++        }
++      />
+     </SidebarFolderDrop>
+   );
+ }
+diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
+index 4e2aab80a4..f892c03a0f 100644
+--- a/apps/web/src/components/chat/ChatComposer.tsx
++++ b/apps/web/src/components/chat/ChatComposer.tsx
+@@ -5430,7 +5430,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+               <div
+                 data-chat-composer-footer="true"
+                 className={cn(
+-                  "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
++                  "flex min-w-0 flex-nowrap items-center overflow-visible px-3 pb-3",
+                   pendingUserInputs.length > 0 && "pt-2",
+                   showMobilePendingAnswerActions &&
+                     keys.length === 0 &&
+diff --git a/apps/web/src/components/chat/ComposerPrimaryActions.tsx b/apps/web/src/components/chat/ComposerPrimaryActions.tsx
+index 59efaba6c3..dc06ef018b 100644
+--- a/apps/web/src/components/chat/ComposerPrimaryActions.tsx
++++ b/apps/web/src/components/chat/ComposerPrimaryActions.tsx
+@@ -187,6 +187,7 @@ function StopGenerationButton({
+             "flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-destructive/90 text-white shadow-xs shadow-destructive/24 inset-shadow-control-highlight transition-colors duration-150 hover:bg-destructive active:inset-shadow-control-pressed active:shadow-none disabled:cursor-default disabled:opacity-64 disabled:hover:bg-destructive/90 [&_svg]:pointer-events-none",
+             insidePendingAction ? "size-8 sm:size-7" : "size-8 sm:h-8 sm:w-8",
+           )}
++          data-raised="destructive"
+           onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
+           disabled={!canOperateThread || isStopDisabled}
+           onClick={onStop}
+@@ -514,6 +515,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
+           ? "bg-transparent text-white enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
+           : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
+       )}
++      data-raised={stageBackdropVariant ? undefined : "message-action"}
+       {...pointerFocusProps}
+       ref={pointer === null ? undefined : watchModifier}
+       onPointerEnter={syncPointer}
+diff --git a/apps/web/src/components/chat/ComposerSurface.tsx b/apps/web/src/components/chat/ComposerSurface.tsx
+index 2b86a58d4c..730e1f4d26 100644
+--- a/apps/web/src/components/chat/ComposerSurface.tsx
++++ b/apps/web/src/components/chat/ComposerSurface.tsx
+@@ -68,7 +68,7 @@ function ContextStrip({ className, ...props }: ComponentProps<"div">) {
+     <div
+       data-slot="composer-context-strip"
+       className={cn(
+-        "group/composer-context surface-glass relative flex w-full items-center gap-2 overflow-x-clip px-2 pt-2 text-muted-foreground",
++        "group/composer-context surface-glass relative -mt-6 flex w-full items-center gap-2 overflow-x-clip rounded-b-2xl px-2 pt-8 pb-2 text-muted-foreground",
+         className,
+       )}
+       {...props}
+diff --git a/apps/web/src/components/chat/ComposerThreadMeters.tsx b/apps/web/src/components/chat/ComposerThreadMeters.tsx
+new file mode 100644
+index 0000000000..df48c8272e
+--- /dev/null
++++ b/apps/web/src/components/chat/ComposerThreadMeters.tsx
+@@ -0,0 +1,190 @@
++import type {
++  ProviderInstanceId,
++  ServerProvider,
++  ServerProviderUsageWindow,
++  UsageLimitSourceSnapshots,
++} from "@t3tools/contracts";
++import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
++import { remainingPercent } from "@t3tools/shared/usageLimits";
++import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
++import { useGT, useMessages } from "gt-react";
++
++import { useNowMinute } from "../../hooks/useNowMinute";
++import { useFormattingLocale } from "../../i18n/I18nProvider";
++import { formatContextWindowTokens } from "../../lib/contextWindow";
++import { cn } from "../../lib/utils";
++import { resolveThreadDetailsLimits, type ThreadDetailsLimits } from "./ThreadDetailsUsage.logic";
++
++type MeterTone = "error" | "warning" | null;
++
++interface LimitMeter {
++  readonly key: string;
++  readonly label: string;
++  readonly left: number;
++  readonly resetWindow: ServerProviderUsageWindow | undefined;
++}
++
++const SHOWN_KINDS = new Set<ServerProviderUsageWindow["kind"]>(["session", "weekly"]);
++
++function limitMeters(resolved: ThreadDetailsLimits | null): readonly LimitMeter[] {
++  if (resolved === null) return [];
++  if (resolved.kind === "pool") {
++    return resolved.windows
++      .filter((window) => SHOWN_KINDS.has(window.kind))
++      .map((window) => ({
++        key: `pool:${window.kind}:${window.id}`,
++        label: window.label,
++        left: Math.round(window.remainingPercent),
++        resetWindow: window.members[0]?.window,
++      }));
++  }
++  return resolved.limits.windows
++    .filter((window) => SHOWN_KINDS.has(window.kind) && window.modelIds === undefined)
++    .map((window) => ({
++      key: `instance:${window.id}`,
++      label: window.label,
++      left: remainingPercent(window),
++      resetWindow: window,
++    }));
++}
++
++function leftTone(left: number): MeterTone {
++  if (left <= 10) return "error";
++  if (left <= 20) return "warning";
++  return null;
++}
++
++function usedTone(used: number): MeterTone {
++  if (used >= 90) return "error";
++  if (used >= 80) return "warning";
++  return null;
++}
++
++function MiniBar({ percent, tone }: { readonly percent: number; readonly tone: MeterTone }) {
++  return (
++    <span className="relative h-0.75 w-8 shrink-0 overflow-hidden rounded-full bg-foreground/8">
++      <span
++        className={cn(
++          "absolute inset-y-0 start-0 rounded-full",
++          tone === "error"
++            ? "bg-error/80"
++            : tone === "warning"
++              ? "bg-warning/80"
++              : "bg-foreground/45",
++        )}
++        style={{ width: `${Math.max(0, Math.min(100, percent))}%` }}
++      />
++    </span>
++  );
++}
++
++function Item({
++  label,
++  percent,
++  tone,
++  value,
++  detail,
++  ariaLabel,
++}: {
++  readonly label: string;
++  readonly percent: number | null;
++  readonly tone: MeterTone;
++  readonly value: string;
++  readonly detail: string | null;
++  readonly ariaLabel: string;
++}) {
++  return (
++    <span role="group" aria-label={ariaLabel} className="flex min-w-0 items-center gap-1.5">
++      <span className="text-muted-foreground/60">{label}</span>
++      {percent !== null ? <MiniBar percent={percent} tone={tone} /> : null}
++      <span className="text-muted-foreground tabular-nums">{value}</span>
++      {detail ? (
++        <span className="truncate text-muted-foreground/50 tabular-nums">{detail}</span>
++      ) : null}
++    </span>
++  );
++}
++
++export function ComposerThreadMeters({
++  contextWindow,
++  providerInstanceId,
++  model,
++  providers,
++  sources,
++}: {
++  readonly contextWindow: ContextWindowSnapshot | null;
++  readonly providerInstanceId: ProviderInstanceId | null;
++  readonly model: string | null;
++  readonly providers: readonly ServerProvider[];
++  readonly sources: UsageLimitSourceSnapshots;
++}) {
++  const gt = useGT();
++  const m = useMessages();
++  const formattingLocale = useFormattingLocale();
++  const nowMinute = useNowMinute();
++  const now = Date.parse(`${nowMinute}:00Z`);
++  const limits = limitMeters(
++    resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now),
++  );
++
++  const maxTokens =
++    contextWindow?.maxTokens != null && contextWindow.maxTokens > 0
++      ? contextWindow.maxTokens
++      : null;
++  const contextUsed =
++    contextWindow && maxTokens !== null && contextWindow.usedPercentage !== null
++      ? Math.round(Math.max(0, Math.min(100, contextWindow.usedPercentage)))
++      : null;
++
++  if (contextWindow === null && limits.length === 0) return null;
++
++  const usedTokens = contextWindow
++    ? formatContextWindowTokens(contextWindow.usedTokens, formattingLocale)
++    : null;
++
++  return (
++    <div
++      data-composer-thread-meters
++      className="pointer-events-auto flex h-6 min-w-0 items-center gap-x-3 overflow-hidden whitespace-nowrap px-4 text-2xs"
++    >
++      {contextWindow && usedTokens !== null ? (
++        <Item
++          label={gt({ context: "composer meter label" })`Context`}
++          percent={contextUsed}
++          tone={contextUsed === null ? null : usedTone(contextUsed)}
++          value={
++            maxTokens !== null
++              ? `${usedTokens} / ${formatContextWindowTokens(maxTokens, formattingLocale)}`
++              : usedTokens
++          }
++          detail={contextUsed !== null ? gt`${{ used: contextUsed }}%` : null}
++          ariaLabel={
++            contextUsed !== null
++              ? gt`Context: ${{ used: contextUsed }}% used`
++              : gt`Context: ${{ usedTokens }} tokens used`
++          }
++        />
++      ) : null}
++      {limits.length > 0 ? (
++        <span className="ms-auto flex min-w-0 items-center gap-x-3">
++          {limits.map((limit) => {
++            const resets = limit.resetWindow
++              ? formatResetsIn(limit.resetWindow, now, m, "in")
++              : null;
++            return (
++              <Item
++                key={limit.key}
++                label={limit.label}
++                percent={limit.left}
++                tone={leftTone(limit.left)}
++                value={gt`${{ left: limit.left }}% left`}
++                detail={resets}
++                ariaLabel={gt`${{ label: limit.label }}: ${{ left: limit.left }}% left`}
++              />
++            );
++          })}
++        </span>
++      ) : null}
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
+index 274de57d7d..26dd364588 100644
+--- a/apps/web/src/components/chat/MessagesTimeline.tsx
++++ b/apps/web/src/components/chat/MessagesTimeline.tsx
+@@ -54,6 +54,7 @@ const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
+ import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
+ import { observeVisibleAnimation } from "../../lib/visibleAnimation";
+ import {
++  type CSSProperties,
+   memo,
+   use,
+   useContext,
+@@ -1913,6 +1914,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
+             ref={attachTimelineViewportElement}
+             className="relative h-full min-h-0 @container-size"
+             data-assistant-citation-viewport="true"
++            // Messages fade out at the composer instead of showing below and through it.
++            style={{ "--timeline-end-inset": `${composerInsetEnd}px` } as CSSProperties}
+             data-thread-find-key={listIdentityKey}
+             data-timeline-loading={loading ? "true" : undefined}
+             // Scopes the find ::highlight rules in index.css to a timeline that is searching.
+diff --git a/apps/web/src/components/home/HomeCard.tsx b/apps/web/src/components/home/HomeCard.tsx
+new file mode 100644
+index 0000000000..39762395d5
+--- /dev/null
++++ b/apps/web/src/components/home/HomeCard.tsx
+@@ -0,0 +1,133 @@
++import type { LucideIcon } from "lucide-react";
++import type { CSSProperties, ReactNode } from "react";
++
++import { cn } from "~/lib/utils";
++
++export function HomeCard({
++  icon: Icon,
++  title,
++  count,
++  aside,
++  className,
++  children,
++}: {
++  readonly icon: LucideIcon;
++  readonly title: string;
++  readonly count?: number | undefined;
++  readonly aside?: ReactNode;
++  readonly className?: string;
++  readonly children: ReactNode;
++}) {
++  return (
++    <section
++      data-home-card
++      className={cn(
++        "flex min-w-0 flex-col gap-2 rounded-lg border border-border/70 bg-card px-3 pt-2.5 pb-3",
++        className,
++      )}
++    >
++      <header className="flex h-5 items-center gap-1.5 text-2xs text-muted-foreground">
++        <Icon className="size-3 shrink-0" />
++        <h2 className="font-medium text-foreground/85">{title}</h2>
++        {count !== undefined && count > 0 ? (
++          <span className="rounded-sm bg-foreground/10 px-1 text-3xs text-foreground/80 tabular-nums">
++            {count}
++          </span>
++        ) : null}
++        {aside ? (
++          <div className="ms-auto flex min-w-0 items-center gap-2 text-3xs">{aside}</div>
++        ) : null}
++      </header>
++      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
++    </section>
++  );
++}
++
++export function HomeCardEmpty({ children }: { readonly children: ReactNode }) {
++  return (
++    <p className="flex flex-1 items-center justify-center py-4 text-2xs text-muted-foreground/70">
++      {children}
++    </p>
++  );
++}
++
++export function HomeSectionLabel({
++  tone = "muted",
++  children,
++}: {
++  readonly tone?: "muted" | "attention";
++  readonly children: ReactNode;
++}) {
++  return (
++    <p
++      className={cn(
++        "px-1.5 pt-1 pb-0.5 text-3xs",
++        tone === "attention" ? "text-warning" : "text-muted-foreground/80",
++      )}
++    >
++      {children}
++    </p>
++  );
++}
++
++export const HOME_ROW_CLASS =
++  "grid h-7 items-center gap-2 rounded-md px-1.5 text-xs transition-colors hover:bg-foreground/5";
++
++export function HomeLoading({
++  label,
++  className,
++  children,
++}: {
++  readonly label: string;
++  readonly className?: string;
++  readonly children: ReactNode;
++}) {
++  return (
++    <div
++      role="status"
++      aria-label={label}
++      data-home-loading
++      className={cn("motion-safe:animate-skeleton", className)}
++    >
++      {children}
++    </div>
++  );
++}
++
++export function HomeBone({
++  className,
++  style,
++}: {
++  readonly className?: string;
++  readonly style?: CSSProperties;
++}) {
++  return (
++    <span
++      aria-hidden
++      className={cn("block rounded-sm bg-muted-foreground/15", className)}
++      style={style}
++    />
++  );
++}
++
++const ROW_WIDTHS = [72, 58, 84, 46, 66, 52, 78, 40] as const;
++
++export function HomeSkeletonRows({
++  label,
++  count,
++}: {
++  readonly label: string;
++  readonly count: number;
++}) {
++  return (
++    <HomeLoading label={label} className="-mx-1.5 flex flex-col">
++      {ROW_WIDTHS.slice(0, count).map((width) => (
++        <div key={width} className="flex h-7 items-center gap-2 px-1.5">
++          <HomeBone className="size-3 shrink-0 rounded-full" />
++          <HomeBone className="h-2" style={{ width: `${width}%` }} />
++          <HomeBone className="ms-auto h-2 w-9 shrink-0" />
++        </div>
++      ))}
++    </HomeLoading>
++  );
++}
+diff --git a/apps/web/src/components/home/HomeDashboard.tsx b/apps/web/src/components/home/HomeDashboard.tsx
+new file mode 100644
+index 0000000000..590d5efd2c
+--- /dev/null
++++ b/apps/web/src/components/home/HomeDashboard.tsx
+@@ -0,0 +1,143 @@
++import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
++import { useGT } from "gt-react";
++import { LayoutGridIcon } from "lucide-react";
++import { useState } from "react";
++
++import { useNowSecond } from "../../hooks/useNowSecond";
++import { useProjects, useVisibleThreadShells } from "../../state/entities";
++import { useEnvironments } from "../../state/environments";
++import { Button } from "../ui/button";
++import { Menu, MenuCheckboxItem, MenuPopup, MenuTrigger } from "../ui/menu";
++import { BoxesCard, RunningServicesCard } from "./HomeMachineCards";
++import {
++  CiFailuresCard,
++  MergedPullRequestsCard,
++  PullRequestsCard,
++  useHomePullRequests,
++} from "./HomePullRequestCards";
++import { RecentAreasCard, WorkingNowCard } from "./HomeThreadCards";
++import { ActivityCard, UsageCard, UsagePoolCards, useHomeUsage } from "./HomeUsageCards";
++import { HOME_WIDGET_IDS, type HomeWidgetId } from "./homeDashboard.logic";
++import "./home.css";
++
++// Optional local overrides (not published), such as a separate home backdrop image.
++import.meta.glob("./personal/*.css", { eager: true });
++
++const HIDDEN_WIDGETS_KEY = "personal:home:hidden-widgets:v1";
++
++function readHiddenWidgets(): ReadonlySet<HomeWidgetId> {
++  try {
++    const raw = window.localStorage.getItem(HIDDEN_WIDGETS_KEY);
++    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
++    if (!Array.isArray(parsed)) return new Set();
++    return new Set(
++      parsed.filter((id): id is HomeWidgetId => HOME_WIDGET_IDS.includes(id as HomeWidgetId)),
++    );
++  } catch {
++    return new Set();
++  }
++}
++
++function writeHiddenWidgets(hidden: ReadonlySet<HomeWidgetId>) {
++  try {
++    window.localStorage.setItem(HIDDEN_WIDGETS_KEY, JSON.stringify([...hidden]));
++  } catch {}
++}
++
++export function HomeWidgets() {
++  const gt = useGT();
++  const now = useNowSecond();
++  const projects = useProjects();
++  const threads = useVisibleThreadShells();
++  const { environments } = useEnvironments();
++  const [hidden, setHidden] = useState(readHiddenWidgets);
++
++  const connected = environments
++    .filter((environment) => environment.connection.phase === "connected")
++    .map(({ environmentId, label }) => ({ environmentId, label }));
++  const connecting =
++    connected.length === 0 &&
++    environments.some(
++      ({ connection }) =>
++        connection.phase === "connecting" ||
++        connection.phase === "reconnecting" ||
++        connection.phase === "available",
++    );
++  const environmentIds = connected.map(({ environmentId }) => environmentId);
++  const environmentLabels = new Map(environments.map((env) => [env.environmentId, env.label]));
++  const working = threads.filter(isThreadWorking);
++  const pullRequests = useHomePullRequests(environmentIds, threads);
++  const usage = useHomeUsage();
++
++  const widgetLabels: Record<HomeWidgetId, string> = {
++    working: gt`Working now`,
++    pullRequests: gt`Pull requests`,
++    pools: gt`Usage limits`,
++    activity: gt`Activity`,
++    usage: gt`Usage`,
++    mergedPullRequests: gt`Merged pull requests`,
++    boxes: gt`Boxes`,
++    services: gt`Running services`,
++    recentAreas: gt`Recent areas`,
++    ciFailures: gt`CI failures`,
++  };
++  const shows = (id: HomeWidgetId) => !hidden.has(id);
++  const toggle = (id: HomeWidgetId, visible: boolean) => {
++    const next = new Set(hidden);
++    if (visible) next.delete(id);
++    else next.add(id);
++    writeHiddenWidgets(next);
++    setHidden(next);
++  };
++
++  return (
++    <div data-home-widgets className="flex w-full flex-col gap-2 pt-10 pb-16">
++      <div className="flex items-center justify-end">
++        <Menu>
++          <MenuTrigger render={<Button size="micro" variant="ghost-muted" />}>
++            <LayoutGridIcon className="size-3" />
++            {gt`Customize`}
++          </MenuTrigger>
++          <MenuPopup align="end">
++            {HOME_WIDGET_IDS.map((id) => (
++              <MenuCheckboxItem
++                key={id}
++                checked={!hidden.has(id)}
++                closeOnClick={false}
++                onCheckedChange={(checked) => toggle(id, checked)}
++              >
++                {widgetLabels[id]}
++              </MenuCheckboxItem>
++            ))}
++          </MenuPopup>
++        </Menu>
++      </div>
++      <div className="grid w-full grid-flow-row-dense grid-cols-1 gap-2.5 md:grid-cols-2">
++        {shows("working") ? (
++          <WorkingNowCard threads={working} now={now} connecting={connecting} />
++        ) : null}
++        {shows("pullRequests") ? <PullRequestsCard pullRequests={pullRequests} /> : null}
++        {shows("mergedPullRequests") ? (
++          <MergedPullRequestsCard pullRequests={pullRequests} now={now} />
++        ) : null}
++        {shows("pools") ? <UsagePoolCards now={now} /> : null}
++        {shows("activity") ? <ActivityCard usage={usage} now={now} /> : null}
++        {shows("usage") ? <UsageCard usage={usage} now={now} /> : null}
++        {shows("boxes") ? <BoxesCard environments={connected} connecting={connecting} /> : null}
++        {shows("services") ? (
++          <RunningServicesCard environments={connected} threads={threads} connecting={connecting} />
++        ) : null}
++        {shows("recentAreas") ? (
++          <RecentAreasCard
++            threads={threads}
++            projects={projects}
++            environmentLabels={environmentLabels}
++            now={now}
++            connecting={connecting}
++          />
++        ) : null}
++        {shows("ciFailures") ? <CiFailuresCard pullRequests={pullRequests} now={now} /> : null}
++      </div>
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/home/HomeMachineCards.tsx b/apps/web/src/components/home/HomeMachineCards.tsx
+new file mode 100644
+index 0000000000..bc236c828e
+--- /dev/null
++++ b/apps/web/src/components/home/HomeMachineCards.tsx
+@@ -0,0 +1,276 @@
++import { useAtomValue } from "@effect/atom-react";
++import type { EnvironmentId, HostResourcesSnapshot } from "@t3tools/contracts";
++import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
++import { AsyncResult, Atom } from "effect/reactivity";
++import { useGT } from "gt-react";
++import { RadioTowerIcon, ServerIcon } from "lucide-react";
++import { useSyncExternalStore } from "react";
++
++import { formatBytes } from "../../lib/formatBytes";
++import { usePortDiscoveryOpen } from "./homePorts";
++import { environmentHostPressureAtom } from "../../state/presentation";
++import { previewEnvironment } from "../../state/preview";
++import { serverEnvironment } from "../../state/server";
++import { percentOf, summarizeHostStorage } from "@t3tools/client-runtime/host-storage";
++import { cn } from "~/lib/utils";
++import {
++  HOME_ROW_CLASS,
++  HomeBone,
++  HomeCard,
++  HomeCardEmpty,
++  HomeLoading,
++  HomeSkeletonRows,
++} from "./HomeCard";
++
++const IDLE_HOST_RESOURCES_ATOM = Atom.make(
++  AsyncResult.initial<HostResourcesSnapshot, never>(),
++).pipe(Atom.withLabel("home:boxes:idle"));
++
++function subscribeVisibility(onChange: () => void): () => void {
++  document.addEventListener("visibilitychange", onChange);
++  return () => document.removeEventListener("visibilitychange", onChange);
++}
++
++function useDocumentVisible(): boolean {
++  return useSyncExternalStore(
++    subscribeVisibility,
++    () => document.visibilityState !== "hidden",
++    () => true,
++  );
++}
++
++export interface HomeEnvironment {
++  readonly environmentId: EnvironmentId;
++  readonly label: string;
++}
++
++function Meter({
++  label,
++  percent,
++  tone,
++}: {
++  readonly label: string;
++  readonly percent: number | null;
++  readonly tone: "none" | "elevated" | "severe" | undefined;
++}) {
++  return (
++    <div className="flex min-w-0 flex-col gap-1">
++      <div className="flex justify-between text-3xs text-muted-foreground">
++        <span>{label}</span>
++        <span className="tabular-nums">{percent === null ? "-" : `${percent}%`}</span>
++      </div>
++      <div className="h-1 overflow-hidden rounded-full bg-foreground/8">
++        <div
++          className={cn(
++            "h-full rounded-full",
++            tone === "severe"
++              ? "bg-error"
++              : tone === "elevated"
++                ? "bg-warning"
++                : "bg-foreground/60",
++          )}
++          style={{ width: `${percent ?? 0}%` }}
++        />
++      </div>
++    </div>
++  );
++}
++
++function MetersSkeleton() {
++  const gt = useGT();
++  return (
++    <HomeLoading label={gt`Waiting for a sample`} className="grid grid-cols-3 gap-2 ps-3.5">
++      {[0, 1, 2].map((meter) => (
++        <div key={meter} className="flex flex-col gap-1.5 pt-0.5">
++          <div className="flex justify-between">
++            <HomeBone className="h-2 w-6" />
++            <HomeBone className="h-2 w-5" />
++          </div>
++          <HomeBone className="h-1 rounded-full" />
++        </div>
++      ))}
++    </HomeLoading>
++  );
++}
++
++function BoxRow({ environment }: { readonly environment: HomeEnvironment }) {
++  const gt = useGT();
++  const visible = useDocumentVisible();
++  const result = useAtomValue(
++    visible
++      ? serverEnvironment.liveHostResources({
++          environmentId: environment.environmentId,
++          input: {},
++        })
++      : IDLE_HOST_RESOURCES_ATOM,
++  );
++  const pressure = useAtomValue(environmentHostPressureAtom, (pressures) =>
++    pressures.get(environment.environmentId),
++  );
++  const snapshot = result._tag === "Success" ? result.value : null;
++  const storage = snapshot ? summarizeHostStorage(snapshot) : null;
++  const worst =
++    pressure?.cpu === "severe" || pressure?.memory === "severe" || pressure?.disk === "severe"
++      ? "bg-error"
++      : pressure?.cpu === "elevated" ||
++          pressure?.memory === "elevated" ||
++          pressure?.disk === "elevated"
++        ? "bg-warning"
++        : "bg-success";
++  return (
++    <div className="flex min-w-0 flex-col gap-2">
++      <div className="flex items-baseline gap-2 text-xs">
++        <span className={cn("size-1.5 shrink-0 self-center rounded-full", worst)} />
++        <span className="truncate font-medium">{environment.label}</span>
++        {snapshot ? (
++          <span className="truncate text-2xs text-muted-foreground">
++            {snapshot.cpuCount} {gt`CPU`} · {formatBytes(snapshot.totalMemoryBytes)}
++          </span>
++        ) : null}
++      </div>
++      {snapshot ? (
++        <div className="grid grid-cols-3 gap-2 ps-3.5">
++          <Meter
++            label={gt`CPU`}
++            percent={snapshot.cpuUtilization === null ? null : percentOf(snapshot.cpuUtilization)}
++            tone={pressure?.cpu}
++          />
++          <Meter
++            label={gt`Mem`}
++            percent={
++              snapshot.totalMemoryBytes > 0
++                ? percentOf(
++                    (snapshot.totalMemoryBytes - snapshot.availableMemoryBytes) /
++                      snapshot.totalMemoryBytes,
++                  )
++                : null
++            }
++            tone={pressure?.memory}
++          />
++          <Meter
++            label={gt`Disk`}
++            percent={storage?.primary.usedPercent ?? null}
++            tone={pressure?.disk}
++          />
++        </div>
++      ) : (
++        <MetersSkeleton />
++      )}
++    </div>
++  );
++}
++
++export function BoxesCard({
++  environments,
++  connecting,
++}: {
++  readonly environments: ReadonlyArray<HomeEnvironment>;
++  readonly connecting: boolean;
++}) {
++  const gt = useGT();
++  return (
++    <HomeCard icon={ServerIcon} title={gt`Boxes`} count={environments.length}>
++      {environments.length === 0 && connecting ? (
++        <HomeLoading label={gt`Connecting to environments`} className="flex flex-col gap-2">
++          <div className="flex items-center gap-2">
++            <HomeBone className="size-1.5 rounded-full" />
++            <HomeBone className="h-2.5 w-24" />
++            <HomeBone className="h-2 w-16" />
++          </div>
++          <div className="grid grid-cols-3 gap-2 ps-3.5">
++            {[0, 1, 2].map((meter) => (
++              <HomeBone key={meter} className="mt-3 h-1 rounded-full" />
++            ))}
++          </div>
++        </HomeLoading>
++      ) : environments.length === 0 ? (
++        <HomeCardEmpty>{gt`No connected environments`}</HomeCardEmpty>
++      ) : (
++        <div className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-4">
++          {environments.map((environment) => (
++            <BoxRow key={environment.environmentId} environment={environment} />
++          ))}
++        </div>
++      )}
++    </HomeCard>
++  );
++}
++
++const homeServicesAtom = Atom.family((key: string) => {
++  const environmentIds = JSON.parse(key) as ReadonlyArray<EnvironmentId>;
++  return Atom.make((get) =>
++    environmentIds.map((environmentId) => {
++      const result = get(previewEnvironment.discoveredServers({ environmentId, input: {} }));
++      return {
++        environmentId,
++        servers: AsyncResult.getOrElse(result, () => null)?.servers ?? [],
++        pending: AsyncResult.isInitial(result),
++      };
++    }),
++  ).pipe(Atom.withLabel("home:running-services"));
++});
++
++export function RunningServicesCard({
++  environments,
++  threads,
++  connecting,
++}: {
++  readonly environments: ReadonlyArray<HomeEnvironment>;
++  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
++  readonly connecting: boolean;
++}) {
++  const gt = useGT();
++  const openPort = usePortDiscoveryOpen();
++  const groups = useAtomValue(
++    homeServicesAtom(JSON.stringify(environments.map(({ environmentId }) => environmentId))),
++  );
++  const labels = new Map(
++    environments.map((environment) => [environment.environmentId, environment.label]),
++  );
++  const threadTitles = new Map(
++    threads.map((thread) => [`${thread.environmentId}:${thread.id}`, thread.title]),
++  );
++  const rows = groups.flatMap(({ environmentId, servers }) =>
++    servers.map((server) => ({ environmentId, server })),
++  );
++  const pending = connecting || groups.some((group) => group.pending);
++  return (
++    <HomeCard icon={RadioTowerIcon} title={gt`Running services`} count={rows.length}>
++      {rows.length === 0 && pending ? (
++        <HomeSkeletonRows label={gt`Looking for running services`} count={2} />
++      ) : rows.length === 0 ? (
++        <HomeCardEmpty>{gt`No local servers running`}</HomeCardEmpty>
++      ) : (
++        <div className="-mx-1.5 flex max-h-48 flex-col overflow-y-auto">
++          {rows.map(({ environmentId, server }) => {
++            const threadId = server.terminal?.threadId ?? server.agent?.threadId ?? null;
++            const owner = threadId ? threadTitles.get(`${environmentId}:${threadId}`) : null;
++            return (
++              <button
++                type="button"
++                key={`${environmentId}:${server.host}:${server.port}`}
++                onClick={() => openPort(environmentId, server.url, threadId)}
++                className={cn(
++                  HOME_ROW_CLASS,
++                  "w-full grid-cols-[auto_3.25rem_minmax(0,1fr)_auto] text-start",
++                )}
++              >
++                <span className="size-1.5 rounded-full bg-success" />
++                <span className="font-mono text-3xs text-muted-foreground">:{server.port}</span>
++                <span className="truncate">
++                  {owner ?? server.host}
++                  {environments.length > 1 ? (
++                    <span className="ms-2 text-2xs text-muted-foreground">
++                      {labels.get(environmentId) ?? ""}
++                    </span>
++                  ) : null}
++                </span>
++                <span className="text-2xs text-muted-foreground">{server.processName ?? ""}</span>
++              </button>
++            );
++          })}
++        </div>
++      )}
++    </HomeCard>
++  );
++}
+diff --git a/apps/web/src/components/home/HomePullRequestCards.tsx b/apps/web/src/components/home/HomePullRequestCards.tsx
+new file mode 100644
+index 0000000000..86409c2fbb
+--- /dev/null
++++ b/apps/web/src/components/home/HomePullRequestCards.tsx
+@@ -0,0 +1,275 @@
++import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
++import type { EnvironmentId, PullRequestListInput } from "@t3tools/contracts";
++import { useGT } from "gt-react";
++import { CircleCheckIcon, CircleDashedIcon, CircleXIcon, OctagonXIcon } from "lucide-react";
++
++import { useOpenPrLink } from "../../lib/openPullRequestLink";
++import { usePullRequestHostList } from "../../state/pullRequests";
++import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
++import { cn } from "~/lib/utils";
++import {
++  HOME_ROW_CLASS,
++  HomeBone,
++  HomeCard,
++  HomeCardEmpty,
++  HomeLoading,
++  HomeSectionLabel,
++  HomeSkeletonRows,
++} from "./HomeCard";
++import {
++  compactNumber,
++  countByDay,
++  formatRelativeShort,
++  lastDays,
++  mergeHomePullRequests,
++  type HomePullRequest,
++} from "./homeDashboard.logic";
++
++const OPEN_LIMIT = 40;
++const MERGED_LIMIT = 100;
++const ACTIVITY_DAYS = 14;
++const YOURS_LIMIT = 8;
++
++function targetsFor(environmentIds: ReadonlyArray<EnvironmentId>, input: PullRequestListInput) {
++  return environmentIds.map((environmentId) => ({ environmentId, input }));
++}
++
++/**
++ * Pull requests come from each connected environment's source-control host
++ * (GitHub via the `gh` CLI on this setup) plus PRs linked to threads.
++ */
++export function useHomePullRequests(
++  environmentIds: ReadonlyArray<EnvironmentId>,
++  threads: ReadonlyArray<EnvironmentThreadShell>,
++) {
++  const openList = usePullRequestHostList(
++    targetsFor(environmentIds, { state: "open", involvement: "all", limit: OPEN_LIMIT }),
++  );
++  const mergedList = usePullRequestHostList(
++    targetsFor(environmentIds, { state: "merged", involvement: "authored", limit: MERGED_LIMIT }),
++  );
++  const linked = threads.flatMap((thread) =>
++    thread.pullRequests.map((link) => ({ threadTitle: thread.title, link })),
++  );
++  const all = mergeHomePullRequests(
++    [...(openList.data?.entries ?? []), ...(mergedList.data?.entries ?? [])],
++    linked,
++  );
++  return {
++    open: all.filter((pr) => pr.state === "open"),
++    merged: all.filter((pr) => pr.state === "merged"),
++    isPending: openList.isPending && linked.length === 0,
++  };
++}
++
++type HomePullRequests = ReturnType<typeof useHomePullRequests>;
++
++function ChecksIcon({ checksState }: { readonly checksState: HomePullRequest["checksState"] }) {
++  if (checksState === "failing") return <CircleXIcon className="size-3 text-error" />;
++  if (checksState === "passing") return <CircleCheckIcon className="size-3 text-success" />;
++  if (checksState === "pending") return <CircleDashedIcon className="size-3 text-warning" />;
++  return <span className="size-3" />;
++}
++
++function PullRequestRow({
++  pullRequest,
++  status,
++}: {
++  readonly pullRequest: HomePullRequest;
++  readonly status: string;
++}) {
++  const openPr = useOpenPrLink();
++  const Icon = pullRequest.isDraft ? PullRequestGlyph.draft : PullRequestGlyph.pullRequest;
++  return (
++    <a
++      href={pullRequest.url}
++      onClick={(event) => openPr(event, pullRequest.url)}
++      aria-label={`${pullRequest.title} ${pullRequest.repository}#${pullRequest.number}`}
++      className={cn(HOME_ROW_CLASS, "grid-cols-[auto_minmax(0,1fr)_auto_auto_3.75rem]")}
++    >
++      <Icon
++        className={cn(
++          "size-3.5",
++          pullRequest.isDraft ? "text-muted-foreground" : "text-success/90",
++        )}
++      />
++      <span className="truncate text-foreground/90">{pullRequest.title}</span>
++      <span className="font-mono text-3xs text-muted-foreground/70 tabular-nums">
++        #{pullRequest.number}
++      </span>
++      <ChecksIcon checksState={pullRequest.checksState} />
++      <span className="truncate text-end text-2xs text-muted-foreground">{status}</span>
++    </a>
++  );
++}
++
++export function PullRequestsCard({ pullRequests }: { readonly pullRequests: HomePullRequests }) {
++  const gt = useGT();
++  const entries = pullRequests.open;
++  const waiting = entries.filter((pr) => pr.viewerReviewRequested);
++  const yours = entries.filter((pr) => !pr.viewerReviewRequested).slice(0, YOURS_LIMIT);
++  const statusOf = (pr: HomePullRequest) => {
++    if (pr.isDraft) return gt`Draft`;
++    if (pr.reviewDecision === "approved") return gt`Approved`;
++    if (pr.reviewDecision === "changes-requested") return gt`Changes`;
++    if (pr.viewerReviewRequested) return pr.authorLogin ?? gt`Review`;
++    return gt`In review`;
++  };
++  return (
++    <HomeCard
++      icon={PullRequestGlyph.pullRequest}
++      title={gt`Pull requests`}
++      count={entries.length}
++      className="row-span-2"
++    >
++      {entries.length === 0 && pullRequests.isPending ? (
++        <HomeSkeletonRows label={gt`Loading pull requests`} count={6} />
++      ) : entries.length === 0 ? (
++        <HomeCardEmpty>{gt`No open pull requests`}</HomeCardEmpty>
++      ) : (
++        <div className="-mx-1.5 flex flex-col gap-1">
++          {waiting.length > 0 ? (
++            <div className="flex flex-col">
++              <HomeSectionLabel tone="attention">
++                {gt`Waiting on your review`} · {waiting.length}
++              </HomeSectionLabel>
++              {waiting.slice(0, 4).map((pr) => (
++                <PullRequestRow key={pr.key} pullRequest={pr} status={statusOf(pr)} />
++              ))}
++            </div>
++          ) : null}
++          {yours.length > 0 ? (
++            <div className="flex flex-col">
++              <HomeSectionLabel>
++                {gt`Yours`} · {yours.length}
++              </HomeSectionLabel>
++              {yours.map((pr) => (
++                <PullRequestRow key={pr.key} pullRequest={pr} status={statusOf(pr)} />
++              ))}
++            </div>
++          ) : null}
++        </div>
++      )}
++    </HomeCard>
++  );
++}
++
++export function MergedPullRequestsCard({
++  pullRequests,
++  now,
++}: {
++  readonly pullRequests: HomePullRequests;
++  readonly now: number;
++}) {
++  const gt = useGT();
++  const entries = pullRequests.merged;
++  const days = lastDays(ACTIVITY_DAYS, new Date(now));
++  const counts = countByDay(entries, (pr) => pr.mergedAt ?? pr.updatedAt, days);
++  const total = counts.reduce((sum, { count }) => sum + count, 0);
++  const max = Math.max(1, ...counts.map(({ count }) => count));
++  const additions = entries.reduce((sum, pr) => sum + pr.additions, 0);
++  const deletions = entries.reduce((sum, pr) => sum + pr.deletions, 0);
++  if (entries.length === 0 && pullRequests.isPending) {
++    return (
++      <HomeCard icon={PullRequestGlyph.merged} title={gt`Merged pull requests`}>
++        <HomeLoading label={gt`Loading merged pull requests`} className="flex flex-1 flex-col">
++          <HomeBone className="mt-1 h-5 w-24" />
++          <div className="mt-auto flex h-14 items-end gap-1 pt-2">
++            {days.map((day, index) => (
++              <HomeBone
++                key={day}
++                className="flex-1 rounded-xs"
++                style={{ height: `${20 + ((index * 37) % 70)}%` }}
++              />
++            ))}
++          </div>
++          <HomeBone className="mt-1.5 h-2 w-full" />
++        </HomeLoading>
++      </HomeCard>
++    );
++  }
++  return (
++    <HomeCard
++      icon={PullRequestGlyph.merged}
++      title={gt`Merged pull requests`}
++      aside={
++        additions + deletions > 0 ? (
++          <span className="font-mono text-3xs">
++            <span className="text-success">+{compactNumber(additions)}</span>{" "}
++            <span className="text-error">-{compactNumber(deletions)}</span>
++          </span>
++        ) : null
++      }
++    >
++      <p className="flex items-baseline gap-1.5">
++        <span className="text-xl font-medium tracking-tight tabular-nums">{total}</span>
++        <span className="text-2xs text-muted-foreground">{gt`merged · 14 days`}</span>
++      </p>
++      <div className="mt-auto flex h-14 items-end gap-1 pt-2">
++        {counts.map(({ day, count }) => (
++          <div
++            key={day}
++            role="img"
++            aria-label={`${day}: ${count}`}
++            className={cn(
++              "flex-1 rounded-xs",
++              count === 0 ? "h-0.5 bg-foreground/15" : "bg-primary/80",
++              day === days.at(-1) && count > 0 && "bg-primary",
++            )}
++            style={count === 0 ? undefined : { height: `${(count / max) * 100}%` }}
++          />
++        ))}
++      </div>
++      <div className="mt-1 flex gap-1 text-center text-3xs text-muted-foreground/70">
++        {days.map((day) => (
++          <span key={day} className="flex-1">
++            {new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "narrow" })}
++          </span>
++        ))}
++      </div>
++    </HomeCard>
++  );
++}
++
++export function CiFailuresCard({
++  pullRequests,
++  now,
++}: {
++  readonly pullRequests: HomePullRequests;
++  readonly now: number;
++}) {
++  const gt = useGT();
++  const openPr = useOpenPrLink();
++  const failing = pullRequests.open.filter((pr) => pr.checksState === "failing");
++  return (
++    <HomeCard icon={OctagonXIcon} title={gt`CI failures`} count={failing.length}>
++      {failing.length === 0 && pullRequests.isPending ? (
++        <HomeSkeletonRows label={gt`Loading checks`} count={3} />
++      ) : failing.length === 0 ? (
++        <HomeCardEmpty>{gt`No failing checks on open pull requests`}</HomeCardEmpty>
++      ) : (
++        <div className="-mx-1.5 flex flex-col">
++          {failing.slice(0, 6).map((pr) => (
++            <a
++              key={pr.key}
++              href={pr.url}
++              onClick={(event) => openPr(event, pr.url)}
++              className={cn(HOME_ROW_CLASS, "grid-cols-[auto_minmax(0,1fr)_auto]")}
++            >
++              <CircleXIcon className="size-3 text-error" />
++              <span className="truncate text-foreground/90">
++                {pr.title}
++                {pr.context ? (
++                  <span className="ms-2 text-2xs text-muted-foreground">{pr.context}</span>
++                ) : null}
++              </span>
++              <span className="text-2xs text-muted-foreground tabular-nums">
++                {pr.updatedAt ? formatRelativeShort(Date.parse(pr.updatedAt), now) : ""}
++              </span>
++            </a>
++          ))}
++        </div>
++      )}
++    </HomeCard>
++  );
++}
+diff --git a/apps/web/src/components/home/HomeThreadCards.tsx b/apps/web/src/components/home/HomeThreadCards.tsx
+new file mode 100644
+index 0000000000..97e1f60746
+--- /dev/null
++++ b/apps/web/src/components/home/HomeThreadCards.tsx
+@@ -0,0 +1,123 @@
++import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
++import {
++  formatWorkingDurationLabel,
++  resolveThreadWorkingStartedAt,
++} from "@t3tools/client-runtime/state/models";
++import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
++import { Link } from "@tanstack/react-router";
++import { useGT } from "gt-react";
++import { ActivityIcon, FolderGit2Icon, GitBranchIcon, LoaderCircleIcon } from "lucide-react";
++
++import { cn } from "~/lib/utils";
++import { HOME_ROW_CLASS, HomeCard, HomeCardEmpty, HomeSkeletonRows } from "./HomeCard";
++import { collectRecentAreas, formatRelativeShort } from "./homeDashboard.logic";
++
++const RECENT_AREA_LIMIT = 6;
++
++function activityLine(thread: EnvironmentThreadShell): string | null {
++  const task = thread.pendingBackgroundTasks.find((candidate) => candidate.description);
++  if (task?.description) return task.description;
++  return thread.branch;
++}
++
++export function WorkingNowCard({
++  threads,
++  now,
++  connecting,
++}: {
++  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
++  readonly now: number;
++  readonly connecting: boolean;
++}) {
++  const gt = useGT();
++  return (
++    <HomeCard icon={ActivityIcon} title={gt`Working now`} count={threads.length}>
++      {threads.length === 0 && connecting ? (
++        <HomeSkeletonRows label={gt`Loading threads`} count={2} />
++      ) : threads.length === 0 ? (
++        <HomeCardEmpty>{gt`No agents running`}</HomeCardEmpty>
++      ) : (
++        <div className="-mx-1.5 flex max-h-56 flex-col overflow-y-auto">
++          {threads.map((thread) => {
++            const startedAt = resolveThreadWorkingStartedAt(thread);
++            const elapsed = startedAt === null ? null : now - Date.parse(startedAt);
++            const line = activityLine(thread);
++            return (
++              <Link
++                key={`${thread.environmentId}:${thread.id}`}
++                to="/$environmentId/$threadId"
++                params={{ environmentId: thread.environmentId, threadId: thread.id }}
++                className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 rounded-md px-1.5 py-1.5 text-xs transition-colors hover:bg-foreground/5"
++              >
++                <LoaderCircleIcon className="mt-px size-3 animate-spin text-primary motion-reduce:animate-none" />
++                <span className="truncate text-foreground/90">{thread.title}</span>
++                <span className="text-2xs tabular-nums text-primary">
++                  {elapsed === null ? "" : formatWorkingDurationLabel(elapsed)}
++                </span>
++                {line ? (
++                  <span className="col-start-2 col-end-4 truncate font-mono text-3xs text-muted-foreground">
++                    {line}
++                  </span>
++                ) : null}
++              </Link>
++            );
++          })}
++        </div>
++      )}
++    </HomeCard>
++  );
++}
++
++export function RecentAreasCard({
++  threads,
++  projects,
++  environmentLabels,
++  now,
++  connecting,
++}: {
++  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
++  readonly projects: ReadonlyArray<EnvironmentProject>;
++  readonly environmentLabels: ReadonlyMap<string, string>;
++  readonly now: number;
++  readonly connecting: boolean;
++}) {
++  const gt = useGT();
++  const projectTitles = new Map(
++    projects.map((project) => [`${project.environmentId}:${project.id}`, project.title]),
++  );
++  const areas = collectRecentAreas(threads, RECENT_AREA_LIMIT);
++  return (
++    <HomeCard icon={FolderGit2Icon} title={gt`Recent areas`}>
++      {areas.length === 0 && connecting ? (
++        <HomeSkeletonRows label={gt`Loading recent work`} count={4} />
++      ) : areas.length === 0 ? (
++        <HomeCardEmpty>{gt`No recent work`}</HomeCardEmpty>
++      ) : (
++        <div className="-mx-1.5 flex flex-col">
++          {areas.map((area) => {
++            const project = projectTitles.get(`${area.environmentId}:${area.projectId}`) ?? "";
++            const place =
++              area.branch ?? area.worktreePath?.split(/[\\/]/).at(-1) ?? gt`default branch`;
++            return (
++              <div
++                key={area.key}
++                className={cn(HOME_ROW_CLASS, "grid-cols-[auto_minmax(0,1fr)_auto_auto]")}
++              >
++                <GitBranchIcon className="size-3 text-muted-foreground" />
++                <span className="truncate text-foreground/90">
++                  {project} <span className="text-muted-foreground/60">/</span> {place}
++                </span>
++                <span className="text-2xs text-muted-foreground">
++                  {environmentLabels.get(area.environmentId) ?? ""}
++                </span>
++                <span className="w-8 text-end text-2xs text-muted-foreground/80 tabular-nums">
++                  {formatRelativeShort(area.lastActiveAt, now)}
++                </span>
++              </div>
++            );
++          })}
++        </div>
++      )}
++    </HomeCard>
++  );
++}
+diff --git a/apps/web/src/components/home/HomeUsageCards.tsx b/apps/web/src/components/home/HomeUsageCards.tsx
+new file mode 100644
+index 0000000000..b76b84d5c1
+--- /dev/null
++++ b/apps/web/src/components/home/HomeUsageCards.tsx
+@@ -0,0 +1,420 @@
++import { useAtomValue } from "@effect/atom-react";
++import type { UsageProviderKind } from "@t3tools/contracts";
++import { makeWindow, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
++import type { MergedUsage } from "@t3tools/shared/usageMerge";
++import {
++  collectLimitAccounts,
++  collectLimitPools,
++  type LimitPool,
++  type LimitPoolWindow,
++} from "@t3tools/shared/usageLimits";
++import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
++import { useGT } from "gt-react";
++import { ActivityIcon, ChartColumnIcon, GaugeIcon } from "lucide-react";
++import { Fragment, useState } from "react";
++
++import { environmentPresentations } from "../../state/presentation";
++import { useUsage } from "../../state/usage";
++import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "../usage/usageProviders";
++import { cn } from "~/lib/utils";
++import { HomeBone, HomeCard, HomeCardEmpty, HomeLoading } from "./HomeCard";
++import { buildHeatmap, lastDays, localDayKey } from "./homeDashboard.logic";
++
++const HEATMAP_WEEKS = 20;
++const MONTH_LABEL_COLUMNS = 3;
++const USAGE_DAYS = 30;
++
++export interface HomeUsage {
++  readonly merged: MergedUsage | null;
++  readonly isPending: boolean;
++}
++
++export function useHomeUsage(): HomeUsage {
++  const [window] = useState(() => makeWindow(HEATMAP_WEEKS * 7));
++  const usage = useUsage(window);
++  const merged = usage.shown?.merged ?? null;
++  return { merged, isPending: merged === null && usage.isPending };
++}
++
++function providerLabel(driver: string): string {
++  const match = PROVIDER_ORDER.find(
++    (provider) => PROVIDER_PRESENTATION[provider].driverKind === driver,
++  );
++  return match ? PROVIDER_PRESENTATION[match].label : driver;
++}
++
++function clampPercent(value: number): number {
++  return Math.max(0, Math.min(100, value));
++}
++
++type GT = ReturnType<typeof useGT>;
++
++function outlookOf(
++  window: LimitPoolWindow,
++  gt: GT,
++): { readonly text: string; readonly ahead: boolean } | null {
++  if (window.pace === null) return null;
++  if (window.pace === "ahead") return { text: gt`Runs out early`, ahead: true };
++  return {
++    text: window.kind === "weekly" ? gt`Lasts the week` : gt`Lasts the window`,
++    ahead: false,
++  };
++}
++
++function resetsLabel(window: LimitPoolWindow, now: number): string | null {
++  const firstMember = window.members[0];
++  return firstMember ? formatResetsIn(firstMember.window, now, undefined, "in") : null;
++}
++
++function Meter({
++  remainingPercent,
++  paceRemainingPercent,
++  ahead,
++  tall,
++}: {
++  readonly remainingPercent: number;
++  readonly paceRemainingPercent: number | null;
++  readonly ahead: boolean;
++  readonly tall: boolean;
++}) {
++  const gt = useGT();
++  return (
++    <div
++      className={cn("relative overflow-hidden rounded-xs bg-foreground/5", tall ? "h-9" : "h-1.5")}
++    >
++      <div
++        data-home-dither-bar
++        className={cn("absolute inset-y-0 start-0", ahead ? "text-warning" : "text-primary")}
++        style={{ width: `${clampPercent(remainingPercent)}%` }}
++      />
++      {paceRemainingPercent !== null ? (
++        <div
++          role="img"
++          aria-label={gt`Even pace`}
++          className="absolute inset-y-0 w-px bg-foreground/60"
++          style={{ left: `${clampPercent(paceRemainingPercent)}%` }}
++        />
++      ) : null}
++    </div>
++  );
++}
++
++function PoolMeter({
++  window,
++  ahead,
++  tall,
++}: {
++  readonly window: LimitPoolWindow;
++  readonly ahead: boolean;
++  readonly tall: boolean;
++}) {
++  return (
++    <Meter
++      remainingPercent={window.remainingPercent}
++      paceRemainingPercent={window.paceRemainingPercent}
++      ahead={ahead}
++      tall={tall}
++    />
++  );
++}
++
++function SecondaryWindowRow({
++  window,
++  now,
++}: {
++  readonly window: LimitPoolWindow;
++  readonly now: number;
++}) {
++  const gt = useGT();
++  const outlook = outlookOf(window, gt);
++  return (
++    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_2.5rem_4rem] items-center gap-2 text-2xs">
++      <span className="truncate text-muted-foreground">{window.label}</span>
++      <PoolMeter window={window} ahead={outlook?.ahead ?? false} tall={false} />
++      <span className="text-end tabular-nums">{Math.round(window.remainingPercent)}%</span>
++      <span className="truncate text-end text-3xs text-muted-foreground/80">
++        {resetsLabel(window, now)}
++      </span>
++    </div>
++  );
++}
++
++function PoolCardSkeleton() {
++  const gt = useGT();
++  return (
++    <HomeCard icon={GaugeIcon} title={gt`Usage limits`}>
++      <HomeLoading label={gt`Loading usage limits`} className="flex flex-col gap-2">
++        <div className="flex items-end gap-1.5">
++          <HomeBone className="h-6 w-12" />
++          <HomeBone className="mb-0.5 h-2 w-20" />
++          <HomeBone className="ms-auto mb-0.5 h-2 w-12" />
++        </div>
++        <HomeBone className="h-9 rounded-xs" />
++        {[0, 1, 2].map((row) => (
++          <div
++            key={row}
++            className="grid grid-cols-[4.5rem_minmax(0,1fr)_2.5rem_4rem] items-center gap-2"
++          >
++            <HomeBone className="h-2 w-12" />
++            <HomeBone className="h-1.5 rounded-xs" />
++            <HomeBone className="ms-auto h-2 w-6" />
++            <HomeBone className="ms-auto h-2 w-10" />
++          </div>
++        ))}
++      </HomeLoading>
++    </HomeCard>
++  );
++}
++
++function PoolCard({ pool, now }: { readonly pool: LimitPool; readonly now: number }) {
++  const gt = useGT();
++  const windows = [...pool.windows].sort(
++    (a, b) => Number(b.kind === "weekly") - Number(a.kind === "weekly"),
++  );
++  const [primary, ...secondary] = windows;
++  const outlook = primary ? outlookOf(primary, gt) : null;
++  return (
++    <HomeCard
++      icon={GaugeIcon}
++      title={gt`${{ provider: providerLabel(pool.driver) }} pool`}
++      aside={
++        outlook ? (
++          <span className={outlook.ahead ? "text-warning" : "text-success"}>{outlook.text}</span>
++        ) : null
++      }
++    >
++      {primary ? (
++        <div className="flex flex-col gap-2">
++          <div className="flex items-baseline gap-1.5">
++            <span className="text-xl font-medium tracking-tight tabular-nums">
++              {Math.round(primary.remainingPercent)}%
++            </span>
++            <span className="text-2xs text-muted-foreground">
++              {gt`left · ${{ window: primary.label.toLowerCase() }}`}
++            </span>
++            <span className="ms-auto text-3xs text-muted-foreground tabular-nums">
++              {resetsLabel(primary, now)}
++            </span>
++          </div>
++          <PoolMeter window={primary} ahead={outlook?.ahead ?? false} tall />
++          {secondary.slice(0, 3).map((window) => (
++            <SecondaryWindowRow key={`${window.kind}:${window.id}`} window={window} now={now} />
++          ))}
++        </div>
++      ) : (
++        <HomeCardEmpty>{gt`No limit windows reported`}</HomeCardEmpty>
++      )}
++    </HomeCard>
++  );
++}
++
++export function UsagePoolCards({ now }: { readonly now: number }) {
++  const gt = useGT();
++  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
++  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
++  const configsPending = ![...presentations.values()].some(
++    (presentation) => presentation.serverConfig !== null,
++  );
++  if (pools.length === 0 && configsPending) return <PoolCardSkeleton />;
++  if (pools.length === 0) {
++    return (
++      <HomeCard icon={GaugeIcon} title={gt`Usage limits`}>
++        <HomeCardEmpty>{gt`No provider reports subscription limits`}</HomeCardEmpty>
++      </HomeCard>
++    );
++  }
++  return pools.map((pool) => <PoolCard key={pool.driver} pool={pool} now={now} />);
++}
++
++const WEEKDAY_ROWS = [0, 1, 2, 3, 4, 5, 6] as const;
++
++const HEAT_LEVEL_CLASS = [
++  "bg-foreground/6",
++  "bg-primary/25",
++  "bg-primary/45",
++  "bg-primary/70",
++  "bg-primary",
++] as const;
++
++export function ActivityCard({
++  usage: homeUsage,
++  now,
++}: {
++  readonly usage: HomeUsage;
++  readonly now: number;
++}) {
++  const gt = useGT();
++  const usage = homeUsage.merged;
++  const tokensByDay = new Map((usage?.daily ?? []).map((day) => [day.day, day.totalTokens]));
++  const columns = buildHeatmap(tokensByDay, HEATMAP_WEEKS, new Date(now));
++  const monthStarts = columns.map((column, index) => {
++    const date = new Date(`${column.weekStart}T12:00:00`);
++    const previous = index === 0 ? null : new Date(`${columns[index - 1]!.weekStart}T12:00:00`);
++    return previous === null || previous.getMonth() !== date.getMonth()
++      ? date.toLocaleDateString(undefined, { month: "short" })
++      : "";
++  });
++  const months = monthStarts.map((label, index) =>
++    label !== "" && monthStarts.slice(index + 1, index + MONTH_LABEL_COLUMNS).some(Boolean)
++      ? ""
++      : label,
++  );
++  const weekdayLabels: Record<number, string> = { 1: gt`Mon`, 3: gt`Wed`, 5: gt`Fri` };
++  return (
++    <HomeCard
++      icon={ActivityIcon}
++      title={gt`Activity`}
++      aside={
++        usage ? (
++          <span className="tabular-nums">
++            {formatTokens(usage.totalTokens)} {gt`tokens`}
++          </span>
++        ) : null
++      }
++    >
++      {usage === null && !homeUsage.isPending ? (
++        <HomeCardEmpty>{gt`No usage recorded`}</HomeCardEmpty>
++      ) : (
++        <div
++          role={usage === null ? "status" : undefined}
++          aria-label={usage === null ? gt`Loading activity` : undefined}
++          className={cn(
++            "grid items-center gap-0.75 text-3xs text-muted-foreground/70",
++            usage === null && "motion-safe:animate-skeleton",
++          )}
++          style={{ gridTemplateColumns: `1.5rem repeat(${columns.length}, minmax(0, 1fr))` }}
++        >
++          <span />
++          {columns.map((column, index) => (
++            <span key={column.weekStart} className="overflow-visible whitespace-nowrap">
++              {months[index]}
++            </span>
++          ))}
++          {WEEKDAY_ROWS.map((weekday) => (
++            <Fragment key={weekday}>
++              <span>{weekdayLabels[weekday]}</span>
++              {columns.map((column) => {
++                const cell = column.cells[weekday]!;
++                return (
++                  <div
++                    key={cell.day}
++                    role="img"
++                    aria-label={`${cell.day}: ${formatTokens(cell.value)}`}
++                    className={cn(
++                      "aspect-square w-full max-w-4 justify-self-center rounded-xs",
++                      !cell.inRange
++                        ? "bg-transparent"
++                        : usage === null
++                          ? "bg-muted-foreground/15"
++                          : HEAT_LEVEL_CLASS[cell.level],
++                    )}
++                  />
++                );
++              })}
++            </Fragment>
++          ))}
++        </div>
++      )}
++    </HomeCard>
++  );
++}
++
++export function UsageCard({
++  usage: homeUsage,
++  now,
++}: {
++  readonly usage: HomeUsage;
++  readonly now: number;
++}) {
++  const gt = useGT();
++  const usage = homeUsage.merged;
++  const days = lastDays(USAGE_DAYS, new Date(now));
++  const byDay = new Map((usage?.daily ?? []).map((day) => [day.day, day]));
++  const providers = PROVIDER_ORDER.filter((provider) =>
++    usage?.providers.some((total) => total.provider === provider && total.totalTokens > 0),
++  );
++  const max = Math.max(1, ...days.map((day) => byDay.get(day)?.totalTokens ?? 0));
++  const monthPrefix = localDayKey(new Date(now)).slice(0, 7);
++  const monthCost = (usage?.daily ?? [])
++    .filter((day) => day.day.startsWith(monthPrefix))
++    .reduce((sum, day) => sum + day.costUsd, 0);
++  const tokensOf = (provider: UsageProviderKind) =>
++    usage?.providers.find((total) => total.provider === provider)?.totalTokens ?? 0;
++  return (
++    <HomeCard
++      icon={ChartColumnIcon}
++      title={gt`Usage`}
++      aside={
++        usage ? (
++          <span className="tabular-nums">
++            {formatUsd(monthCost)} {gt`this month`}
++          </span>
++        ) : null
++      }
++    >
++      {usage === null && homeUsage.isPending ? (
++        <HomeLoading label={gt`Loading usage`} className="flex flex-1 flex-col">
++          <div className="flex h-28 items-end gap-0.5">
++            {days.map((day, index) => (
++              <HomeBone
++                key={day}
++                className="flex-1 rounded-xs"
++                style={{ height: `${12 + ((index * 41) % 80)}%` }}
++              />
++            ))}
++          </div>
++          <div className="mt-auto flex gap-3 pt-2">
++            <HomeBone className="h-2 w-20" />
++            <HomeBone className="h-2 w-16" />
++          </div>
++        </HomeLoading>
++      ) : usage === null ? (
++        <HomeCardEmpty>{gt`No usage recorded`}</HomeCardEmpty>
++      ) : (
++        <>
++          <div className="flex h-28 items-end gap-0.5">
++            {days.map((day) => {
++              const totals = byDay.get(day);
++              const height = ((totals?.totalTokens ?? 0) / max) * 100;
++              return (
++                <div
++                  key={day}
++                  role="img"
++                  aria-label={`${day}: ${formatTokens(totals?.totalTokens ?? 0)}`}
++                  className="flex flex-1 flex-col-reverse overflow-hidden rounded-xs bg-foreground/5"
++                  style={{ height: `${Math.max(height, 2)}%` }}
++                >
++                  {providers.map((provider) => {
++                    const share = totals?.byProvider.get(provider)?.totalTokens ?? 0;
++                    if (!totals || share === 0) return null;
++                    return (
++                      <div
++                        key={provider}
++                        data-home-dither-bar
++                        style={{
++                          height: `${(share / totals.totalTokens) * 100}%`,
++                          color: PROVIDER_PRESENTATION[provider].color,
++                        }}
++                      />
++                    );
++                  })}
++                </div>
++              );
++            })}
++          </div>
++          <div className="mt-auto flex flex-wrap gap-x-3 gap-y-1 pt-2 text-3xs text-muted-foreground">
++            {providers.map((provider) => (
++              <span key={provider} className="flex items-center gap-1.5">
++                <span
++                  className="size-1.5 rounded-full"
++                  style={{ background: PROVIDER_PRESENTATION[provider].color }}
++                />
++                {PROVIDER_PRESENTATION[provider].label} {formatTokens(tokensOf(provider))}
++              </span>
++            ))}
++          </div>
++        </>
++      )}
++    </HomeCard>
++  );
++}
+diff --git a/apps/web/src/components/home/home.css b/apps/web/src/components/home/home.css
+new file mode 100644
+index 0000000000..6d369bdae3
+--- /dev/null
++++ b/apps/web/src/components/home/home.css
+@@ -0,0 +1,40 @@
++/* Home (new thread) backdrop: the T3 theme image, faded into the dashboard. */
++[data-workspace-area="conversation"][data-draft-hero] {
++  background:
++    linear-gradient(
++      to bottom,
++      color-mix(in oklab, var(--background) 35%, transparent) 0%,
++      color-mix(in oklab, var(--background) 10%, transparent) 30%,
++      color-mix(in oklab, var(--background) 70%, transparent) 62%,
++      var(--background) 86%
++    ),
++    var(--theme-background-image, none) center 30% / cover no-repeat !important;
++  image-rendering: pixelated;
++}
++
++/* image-rendering inherits; keep it on the backdrop only. */
++[data-workspace-area="conversation"][data-draft-hero] * {
++  image-rendering: auto;
++}
++
++[data-workspace-area="conversation"][data-draft-hero] :is(h1, h2) {
++  text-shadow: 0 1px 14px rgb(0 0 0 / 0.7);
++}
++
++[data-home-dither-bar] {
++  background-image: radial-gradient(circle, currentColor 0 0.9px, transparent 1.2px);
++  background-size: 3px 3px;
++}
++
++@media (prefers-reduced-motion: no-preference) {
++  [data-home-card] {
++    animation: home-card-in 240ms ease-out both;
++  }
++}
++
++@keyframes home-card-in {
++  from {
++    opacity: 0;
++    transform: translateY(4px);
++  }
++}
+diff --git a/apps/web/src/components/home/homeDashboard.logic.ts b/apps/web/src/components/home/homeDashboard.logic.ts
+new file mode 100644
+index 0000000000..595e2c73a8
+--- /dev/null
++++ b/apps/web/src/components/home/homeDashboard.logic.ts
+@@ -0,0 +1,277 @@
++import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
++
++const DAY_MS = 24 * 60 * 60 * 1000;
++
++export const HOME_WIDGET_IDS = [
++  "working",
++  "pullRequests",
++  "pools",
++  "activity",
++  "usage",
++  "mergedPullRequests",
++  "boxes",
++  "services",
++  "recentAreas",
++  "ciFailures",
++] as const;
++export type HomeWidgetId = (typeof HOME_WIDGET_IDS)[number];
++
++export interface HeatmapCell {
++  readonly day: string;
++  readonly value: number;
++  readonly level: 0 | 1 | 2 | 3 | 4;
++  readonly inRange: boolean;
++}
++
++export interface HeatmapColumn {
++  readonly weekStart: string;
++  readonly cells: ReadonlyArray<HeatmapCell>;
++}
++
++export function localDayKey(date: Date): string {
++  const year = date.getFullYear();
++  const month = String(date.getMonth() + 1).padStart(2, "0");
++  const day = String(date.getDate()).padStart(2, "0");
++  return `${year}-${month}-${day}`;
++}
++
++function levelOf(value: number, max: number): HeatmapCell["level"] {
++  if (value <= 0 || max <= 0) return 0;
++  const share = value / max;
++  if (share > 0.75) return 4;
++  if (share > 0.5) return 3;
++  if (share > 0.25) return 2;
++  return 1;
++}
++
++export function buildHeatmap(
++  valuesByDay: ReadonlyMap<string, number>,
++  weeks: number,
++  today: Date,
++): ReadonlyArray<HeatmapColumn> {
++  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
++  const start = new Date(end);
++  start.setDate(end.getDate() - end.getDay() - (weeks - 1) * 7);
++  let max = 0;
++  for (const value of valuesByDay.values()) max = Math.max(max, value);
++  const columns: HeatmapColumn[] = [];
++  for (let week = 0; week < weeks; week++) {
++    const cells: HeatmapCell[] = [];
++    for (let weekday = 0; weekday < 7; weekday++) {
++      const date = new Date(start);
++      date.setDate(start.getDate() + week * 7 + weekday);
++      const day = localDayKey(date);
++      const value = valuesByDay.get(day) ?? 0;
++      cells.push({ day, value, level: levelOf(value, max), inRange: date <= end });
++    }
++    columns.push({ weekStart: cells[0]!.day, cells });
++  }
++  return columns;
++}
++
++export function lastDays(count: number, today: Date): ReadonlyArray<string> {
++  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
++  return Array.from({ length: count }, (_, index) => {
++    const date = new Date(end);
++    date.setDate(end.getDate() - (count - 1 - index));
++    return localDayKey(date);
++  });
++}
++
++export function countByDay<T>(
++  items: ReadonlyArray<T>,
++  timestampOf: (item: T) => string | null,
++  days: ReadonlyArray<string>,
++): ReadonlyArray<{ readonly day: string; readonly count: number }> {
++  const counts = new Map(days.map((day) => [day, 0]));
++  for (const item of items) {
++    const timestamp = timestampOf(item);
++    if (timestamp === null) continue;
++    const parsed = Date.parse(timestamp);
++    if (!Number.isFinite(parsed)) continue;
++    const day = localDayKey(new Date(parsed));
++    const current = counts.get(day);
++    if (current !== undefined) counts.set(day, current + 1);
++  }
++  return days.map((day) => ({ day, count: counts.get(day) ?? 0 }));
++}
++
++export interface RecentAreaSource {
++  readonly environmentId: EnvironmentId;
++  readonly projectId: ProjectId;
++  readonly branch: string | null;
++  readonly worktreePath: string | null;
++  readonly updatedAt: string;
++  readonly archivedAt: string | null;
++}
++
++export interface RecentArea {
++  readonly key: string;
++  readonly environmentId: EnvironmentId;
++  readonly projectId: ProjectId;
++  readonly branch: string | null;
++  readonly worktreePath: string | null;
++  readonly lastActiveAt: number;
++  readonly threadCount: number;
++}
++
++export function collectRecentAreas(
++  threads: ReadonlyArray<RecentAreaSource>,
++  limit: number,
++): ReadonlyArray<RecentArea> {
++  const areas = new Map<string, RecentArea>();
++  for (const thread of threads) {
++    if (thread.archivedAt !== null) continue;
++    const lastActiveAt = Date.parse(thread.updatedAt);
++    if (!Number.isFinite(lastActiveAt)) continue;
++    const key = `${thread.environmentId}\u0000${thread.projectId}\u0000${thread.worktreePath ?? ""}\u0000${thread.branch ?? ""}`;
++    const existing = areas.get(key);
++    areas.set(key, {
++      key,
++      environmentId: thread.environmentId,
++      projectId: thread.projectId,
++      branch: thread.branch,
++      worktreePath: thread.worktreePath,
++      lastActiveAt: Math.max(existing?.lastActiveAt ?? 0, lastActiveAt),
++      threadCount: (existing?.threadCount ?? 0) + 1,
++    });
++  }
++  return [...areas.values()].sort((a, b) => b.lastActiveAt - a.lastActiveAt).slice(0, limit);
++}
++
++export function formatRelativeShort(timestamp: number, now: number): string {
++  const elapsed = Math.max(0, now - timestamp);
++  if (elapsed < 60_000) return "now";
++  const minutes = Math.floor(elapsed / 60_000);
++  if (minutes < 60) return `${minutes}m`;
++  const hours = Math.floor(minutes / 60);
++  if (hours < 24) return `${hours}h`;
++  return `${Math.floor(elapsed / DAY_MS)}d`;
++}
++
++export function compactNumber(value: number): string {
++  return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(
++    value,
++  );
++}
++
++export interface HomePullRequest {
++  readonly key: string;
++  readonly url: string;
++  readonly title: string;
++  readonly repository: string;
++  readonly number: number;
++  readonly state: "open" | "closed" | "merged" | "unknown";
++  readonly isDraft: boolean;
++  readonly checksState: "passing" | "failing" | "pending" | null;
++  readonly reviewDecision: string | null;
++  readonly viewerReviewRequested: boolean;
++  readonly authorLogin: string | null;
++  readonly context: string | null;
++  readonly updatedAt: string | null;
++  readonly mergedAt: string | null;
++  readonly additions: number;
++  readonly deletions: number;
++}
++
++export interface HomeListPullRequestSource {
++  readonly host: string;
++  readonly repository: string;
++  readonly number: number;
++  readonly url: string;
++  readonly title: string;
++  readonly state: "open" | "closed" | "merged";
++  readonly isDraft: boolean;
++  readonly checksState?: "passing" | "failing" | "pending" | undefined;
++  readonly reviewDecision?: string | undefined;
++  readonly viewerReviewRequested: boolean;
++  readonly author: { readonly login: string } | null;
++  readonly projectTitle: string;
++  readonly headBranch: string;
++  readonly updatedAt: string;
++  readonly additions: number;
++  readonly deletions: number;
++}
++
++export interface HomeLinkedPullRequestSource {
++  readonly threadTitle: string;
++  readonly link: {
++    readonly host: string;
++    readonly repository: string;
++    readonly number: number;
++    readonly url: string;
++    readonly source: string;
++    readonly linkedAt: string;
++    readonly snapshot: {
++      readonly state: "open" | "closed" | "merged";
++      readonly title: string;
++      readonly headBranch: string;
++      readonly isDraft: boolean;
++      readonly updatedAt: string | null;
++      readonly mergedAt?: string | null | undefined;
++      readonly author?: { readonly login: string } | null | undefined;
++      readonly additions?: number | undefined;
++      readonly deletions?: number | undefined;
++      readonly reviewDecision?: string | null | undefined;
++      readonly checksState?: "passing" | "failing" | "pending" | null | undefined;
++    } | null;
++  };
++}
++
++const pullRequestKey = (host: string, repository: string, number: number) =>
++  `${host.toLowerCase()}:${repository.toLowerCase()}#${number}`;
++
++export function mergeHomePullRequests(
++  listed: ReadonlyArray<HomeListPullRequestSource>,
++  linked: ReadonlyArray<HomeLinkedPullRequestSource>,
++): ReadonlyArray<HomePullRequest> {
++  const byKey = new Map<string, HomePullRequest>();
++  for (const entry of listed) {
++    const key = pullRequestKey(entry.host, entry.repository, entry.number);
++    byKey.set(key, {
++      key,
++      url: entry.url,
++      title: entry.title,
++      repository: entry.repository,
++      number: entry.number,
++      state: entry.state,
++      isDraft: entry.isDraft,
++      checksState: entry.checksState ?? null,
++      reviewDecision: entry.reviewDecision ?? null,
++      viewerReviewRequested: entry.viewerReviewRequested,
++      authorLogin: entry.author?.login ?? null,
++      context: `${entry.projectTitle} / ${entry.headBranch}`,
++      updatedAt: entry.updatedAt,
++      mergedAt: entry.state === "merged" ? entry.updatedAt : null,
++      additions: entry.additions,
++      deletions: entry.deletions,
++    });
++  }
++  for (const { threadTitle, link } of linked) {
++    if (link.source === "stack-dismissed") continue;
++    const key = pullRequestKey(link.host, link.repository, link.number);
++    if (byKey.has(key)) continue;
++    const snapshot = link.snapshot;
++    byKey.set(key, {
++      key,
++      url: link.url,
++      title: snapshot?.title ?? threadTitle,
++      repository: link.repository,
++      number: link.number,
++      state: snapshot?.state ?? "unknown",
++      isDraft: snapshot?.isDraft ?? false,
++      checksState: snapshot?.checksState ?? null,
++      reviewDecision: snapshot?.reviewDecision ?? null,
++      viewerReviewRequested: false,
++      authorLogin: snapshot?.author?.login ?? null,
++      context: snapshot?.headBranch ?? null,
++      updatedAt: snapshot?.updatedAt ?? link.linkedAt,
++      mergedAt: snapshot?.mergedAt ?? null,
++      additions: snapshot?.additions ?? 0,
++      deletions: snapshot?.deletions ?? 0,
++    });
++  }
++  return [...byKey.values()].sort(
++    (a, b) => Date.parse(b.updatedAt ?? "") - Date.parse(a.updatedAt ?? "") || 0,
++  );
++}
+diff --git a/apps/web/src/components/home/homePorts.ts b/apps/web/src/components/home/homePorts.ts
+new file mode 100644
+index 0000000000..2c2b33d1be
+--- /dev/null
++++ b/apps/web/src/components/home/homePorts.ts
+@@ -0,0 +1,17 @@
++import type { EnvironmentId } from "@t3tools/contracts";
++import { useNavigate } from "@tanstack/react-router";
++
++import { ensureLocalApi } from "../../localApi";
++
++export function usePortDiscoveryOpen() {
++  const navigate = useNavigate();
++  return (environmentId: EnvironmentId, url: string, threadId: string | null) => {
++    if (threadId !== null) {
++      void navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId } });
++      return;
++    }
++    void ensureLocalApi()
++      .shell.openExternal(url)
++      .catch((error: unknown) => console.error(error));
++  };
++}
+diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
+index a98b2330dc..7fc7251b9d 100644
+--- a/apps/web/src/components/sidebar/SidebarChrome.tsx
++++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
+@@ -1,4 +1,10 @@
+-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
++import {
++  ArrowLeftIcon,
++  ArrowRightIcon,
++  ChartNoAxesColumnIcon,
++  HouseIcon,
++  SettingsIcon,
++} from "lucide-react";
+ import type { ReactNode } from "react";
+ import { T, useGT } from "gt-react";
+ import { memo } from "react";
+@@ -263,6 +269,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+     closeMobileSidebar();
+     void navigate({ to: "/issues", search: readIssueListPreferences() });
+   };
++  const handleHomeClick = () => {
++    closeMobileSidebar();
++    void navigate({ to: "/" });
++  };
+   const handleSettingsClick = () => {
+     closeMobileSidebar();
+     void navigate({ to: "/settings" });
+@@ -294,6 +304,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+         </SidebarMenuItem>
+       ) : (
+         <>
++          <SidebarUtilityItem icon={<HouseIcon />} label={gt`Home`} onClick={handleHomeClick} />
+           <SidebarUtilityItem
+             icon={
+               <>
+@@ -341,8 +352,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+ 
+ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+   isElectron,
++  environmentSwitcher,
+ }: {
+   isElectron: boolean;
++  environmentSwitcher?: ReactNode;
+ }) {
+   return (
+     <SidebarFooter className="@container">
+@@ -351,6 +364,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+         <SidebarProviderUpdatePill />
+         <SidebarUpdateArchitectureWarning />
+       </div>
++      {environmentSwitcher}
+       <div className={cn(isElectron && "drag-region")}>
+         <SidebarUtilityMenu />
+       </div>
+diff --git a/apps/web/src/components/sidebar/SidebarEnvironmentSwitcher.tsx b/apps/web/src/components/sidebar/SidebarEnvironmentSwitcher.tsx
+new file mode 100644
+index 0000000000..cbdeaa3732
+--- /dev/null
++++ b/apps/web/src/components/sidebar/SidebarEnvironmentSwitcher.tsx
+@@ -0,0 +1,255 @@
++import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
++import type { EnvironmentId } from "@t3tools/contracts";
++import { useNavigate } from "@tanstack/react-router";
++import { useGT } from "gt-react";
++import { LayersIcon, PlusIcon } from "lucide-react";
++import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
++
++import { cn } from "~/lib/utils";
++import { useVisibleThreadShells } from "../../state/entities";
++import { useConnectedEnvironmentIds } from "../../state/environments";
++import { SharedTooltipTrigger } from "../ui/shared-tooltip";
++
++export interface SwitcherEnvironment {
++  readonly environmentId: EnvironmentId;
++  readonly label: string;
++}
++
++/** A stable hue per machine, so the same box keeps its colour across sessions. */
++export function environmentHue(id: string): number {
++  let hash = 0;
++  for (let index = 0; index < id.length; index++) {
++    hash = (hash * 31 + id.charCodeAt(index)) | 0;
++  }
++  return Math.abs(hash) % 360;
++}
++
++function initialOf(label: string): string {
++  const letter = label.trim().match(/[\p{L}\p{N}]/u)?.[0];
++  return (letter ?? "?").toUpperCase();
++}
++
++/** The single environment the filter shows, or null for "all" or a mixed selection. */
++export function soloEnvironmentId(
++  environments: ReadonlyArray<SwitcherEnvironment>,
++  excluded: ReadonlySet<EnvironmentId>,
++): EnvironmentId | null {
++  const shown = environments.filter(({ environmentId }) => !excluded.has(environmentId));
++  return shown.length === 1 && excluded.size > 0 ? shown[0]!.environmentId : null;
++}
++
++function EnvironmentAvatar({ label, hue }: { readonly label: string; readonly hue: number }) {
++  return (
++    <span
++      aria-hidden
++      className="flex size-full items-center justify-center rounded-full text-3xs font-semibold"
++      style={{
++        color: `oklch(0.8 0.13 ${hue})`,
++        backgroundColor: `oklch(0.38 0.09 ${hue} / 0.5)`,
++      }}
++    >
++      {initialOf(label)}
++    </span>
++  );
++}
++
++function AllAvatar({ small }: { readonly small?: boolean }) {
++  return (
++    <span className="flex size-full items-center justify-center rounded-full bg-sidebar-control-surface text-sidebar-foreground">
++      <LayersIcon className={small ? "size-3" : "size-3.5"} />
++    </span>
++  );
++}
++
++function SwitcherButton({
++  active,
++  label,
++  dot,
++  dimmed,
++  onClick,
++  children,
++}: {
++  readonly active: boolean;
++  readonly label: string;
++  readonly dot: boolean;
++  readonly dimmed?: boolean;
++  readonly onClick: () => void;
++  readonly children: ReactNode;
++}) {
++  return (
++    <SharedTooltipTrigger
++      label={label}
++      render={
++        <button
++          type="button"
++          aria-label={label}
++          aria-pressed={active}
++          onClick={onClick}
++          className={cn(
++            "relative flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-full p-0.5 transition-[box-shadow,opacity,scale] duration-150 active:scale-95",
++            active
++              ? "ring-2 ring-sidebar-foreground/85"
++              : dimmed
++                ? "opacity-45 hover:opacity-80"
++                : "opacity-75 hover:opacity-100",
++          )}
++        >
++          {children}
++          {dot ? (
++            <span
++              aria-hidden
++              className="absolute -top-px -right-px size-1.75 rounded-full bg-primary ring-2 ring-sidebar"
++            />
++          ) : null}
++        </button>
++      }
++    />
++  );
++}
++
++interface PillState {
++  readonly key: number;
++  readonly label: string;
++  readonly hue: number | null;
++}
++
++const PILL_VISIBLE_MS = 1100;
++
++/**
++ * Bottom-of-sidebar machine switcher: "All", one avatar per environment, and "+"
++ * to link another machine. Picking one hides every other environment's projects
++ * and threads through the sidebar's existing environment filter.
++ */
++export function SidebarEnvironmentSwitcher({
++  environments,
++  excludedEnvironmentIds,
++  onChange,
++  contentRef,
++}: {
++  readonly environments: ReadonlyArray<SwitcherEnvironment>;
++  readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
++  readonly onChange: (next: ReadonlySet<EnvironmentId>) => void;
++  readonly contentRef: RefObject<HTMLElement | null>;
++}) {
++  const gt = useGT();
++  const navigate = useNavigate();
++  const connected = new Set(useConnectedEnvironmentIds());
++  const threads = useVisibleThreadShells();
++  const [pill, setPill] = useState<PillState | null>(null);
++  const pillTimer = useRef<number | null>(null);
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the pill's hide timer on unmount
++  useEffect(
++    () => () => {
++      if (pillTimer.current !== null) window.clearTimeout(pillTimer.current);
++    },
++    [],
++  );
++
++  if (environments.length < 2) return null;
++
++  const solo = soloEnvironmentId(environments, excludedEnvironmentIds);
++  const allActive = excludedEnvironmentIds.size === 0;
++  const workingByEnvironment = new Set(
++    threads.filter(isThreadWorking).map((thread) => thread.environmentId),
++  );
++
++  const announce = (label: string, hue: number | null) => {
++    if (pillTimer.current !== null) window.clearTimeout(pillTimer.current);
++    setPill({ key: Date.now(), label, hue });
++    pillTimer.current = window.setTimeout(() => setPill(null), PILL_VISIBLE_MS);
++    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
++      contentRef.current?.animate(
++        [
++          { opacity: 0.15, filter: "blur(3px)", transform: "translateY(3px)" },
++          { opacity: 1, filter: "blur(0)", transform: "translateY(0)" },
++        ],
++        { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
++      );
++    }
++  };
++
++  const showAll = () => {
++    if (allActive) return;
++    onChange(new Set());
++    announce(gt`All machines`, null);
++  };
++
++  const showOnly = (environment: SwitcherEnvironment) => {
++    if (solo === environment.environmentId) return;
++    onChange(
++      new Set(
++        environments
++          .map(({ environmentId }) => environmentId)
++          .filter((environmentId) => environmentId !== environment.environmentId),
++      ),
++    );
++    announce(environment.label, environmentHue(environment.environmentId));
++  };
++
++  return (
++    <>
++      {pill ? (
++        <div
++          key={pill.key}
++          role="status"
++          aria-live="polite"
++          data-environment-switcher-pill
++          className="pointer-events-none absolute inset-x-0 top-2 z-30 flex justify-center"
++        >
++          <span className="flex items-center gap-2 rounded-full border border-sidebar-border bg-sidebar/90 py-1 ps-1 pe-3 text-xs font-medium text-sidebar-foreground shadow-lg backdrop-blur-md">
++            <span className="size-5">
++              {pill.hue === null ? (
++                <AllAvatar small />
++              ) : (
++                <EnvironmentAvatar label={pill.label} hue={pill.hue} />
++              )}
++            </span>
++            {pill.label}
++          </span>
++        </div>
++      ) : null}
++      <div
++        role="toolbar"
++        aria-label={gt`Machines`}
++        data-environment-switcher
++        className="flex items-center gap-1 px-1 pb-0.5"
++      >
++        <SwitcherButton active={allActive} label={gt`All machines`} dot={false} onClick={showAll}>
++          <AllAvatar />
++        </SwitcherButton>
++        {environments.map((environment) => {
++          const online = connected.has(environment.environmentId);
++          return (
++            <SwitcherButton
++              key={environment.environmentId}
++              active={solo === environment.environmentId}
++              label={online ? environment.label : gt`${{ label: environment.label }} (offline)`}
++              dot={workingByEnvironment.has(environment.environmentId)}
++              dimmed={!online}
++              onClick={() => showOnly(environment)}
++            >
++              <EnvironmentAvatar
++                label={environment.label}
++                hue={environmentHue(environment.environmentId)}
++              />
++            </SwitcherButton>
++          );
++        })}
++        <SharedTooltipTrigger
++          label={gt`Link another machine`}
++          render={
++            <button
++              type="button"
++              aria-label={gt`Link another machine`}
++              onClick={() => void navigate({ to: "/settings/connections" })}
++              className="flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-full text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
++            >
++              <PlusIcon className="size-3.5" />
++            </button>
++          }
++        />
++      </div>
++    </>
++  );
++}
+diff --git a/apps/web/src/components/ui/button.tsx b/apps/web/src/components/ui/button.tsx
+index b9c83043ae..d471735185 100644
+--- a/apps/web/src/components/ui/button.tsx
++++ b/apps/web/src/components/ui/button.tsx
+@@ -100,6 +100,7 @@ function Button({ className, variant, size, render, ...props }: ButtonProps) {
+   const defaultProps = {
+     className: cn(buttonVariants({ className, size, variant })),
+     "data-slot": "button",
++    "data-variant": variant ?? "default",
+     type: typeValue,
+   };
+ 
+diff --git a/apps/web/src/index.css b/apps/web/src/index.css
+index f5d33893a3..a7a5ea111e 100644
+--- a/apps/web/src/index.css
++++ b/apps/web/src/index.css
+@@ -2067,6 +2067,45 @@ code {
+   background: var(--app-scrollbar-thumb-hover);
+ }
+ 
++/* The chat scrollers run under the composer; stop the track at the composer's bottom inset. */
++:is(.messages-timeline-scroll, [data-chat-composer-overlay])::-webkit-scrollbar-track {
++  margin-block-end: calc(env(safe-area-inset-bottom) + 1rem);
++}
++@media (min-width: 40rem) {
++  :is(.messages-timeline-scroll, [data-chat-composer-overlay])::-webkit-scrollbar-track {
++    margin-block-end: calc(env(safe-area-inset-bottom) + 1.25rem);
++  }
++}
++
++/*
++ * Messages stop at the composer's top edge, so none show in its footer or bottom gap. A mask,
++ * not a solid composer background, keeps the wallpaper visible there. The list leaves 1rem above
++ * the composer and the composer 0.5rem above its card, so resting messages never fade.
++ * The second layer keeps the scrollbar lane opaque.
++ */
++.messages-timeline-scroll {
++  --timeline-start-fade: 0px;
++  mask-image:
++    linear-gradient(
++      to bottom,
++      transparent 0,
++      rgb(0 0 0 / 30%) calc(var(--timeline-start-fade) * 0.24),
++      rgb(0 0 0 / 82%) calc(var(--timeline-start-fade) * 0.62),
++      black var(--timeline-start-fade),
++      black calc(100% - var(--timeline-end-inset, 0px) - 1rem),
++      transparent calc(100% - max(var(--timeline-end-inset, 0px) - 0.5rem, 0px))
++    ),
++    linear-gradient(black, black);
++  mask-position: left, right;
++  mask-repeat: no-repeat;
++  mask-size:
++    100% 100%,
++    var(--app-scrollbar-width) 100%;
++}
++.messages-timeline-scroll.topbar-scroll-fade {
++  --timeline-start-fade: var(--workspace-titlebar-scroll-fade-height);
++}
++
+ /* Chat markdown rendering */
+ 
+ .chat-markdown > :first-child {
+@@ -2928,3 +2967,68 @@ code {
+ .messages-timeline-scroll:focus-visible {
+   outline: none;
+ }
++
++/*
++ * Personal: subtle skeuomorphic buttons built from layered shadows.
++ * Filled buttons: drop shadow, 1px edge in a deeper shade of the fill, soft inner glow,
++ * and a top highlight. Neutral buttons only get the drop and highlight.
++ */
++:root {
++  --raised-drop: 0 3px 6px -1px rgb(0 0 0 / 0.2);
++  --raised-inner: inset 0 0 6px 2px rgb(255 255 255 / 0.24);
++  --raised-highlight: inset 0 1px 0 rgb(255 255 255 / 0.4);
++  --raised-press: inset 0 2px 4px rgb(0 0 0 / 0.22);
++  --raised-neutral-drop: 0 1px 2px rgb(0 0 0 / 0.08);
++  --raised-neutral-highlight: inset 0 1px 0 rgb(255 255 255 / 0.8);
++}
++.dark {
++  --raised-drop: 0 3px 6px -1px rgb(0 0 0 / 0.55);
++  --raised-inner: inset 0 0 6px 2px rgb(255 255 255 / 0.2);
++  --raised-highlight: inset 0 1px 0 rgb(255 255 255 / 0.45);
++  --raised-press: inset 0 2px 4px rgb(0 0 0 / 0.35);
++  --raised-neutral-drop: 0 1px 2px rgb(0 0 0 / 0.4);
++  --raised-neutral-highlight: inset 0 1px 0 rgb(255 255 255 / 0.07);
++}
++
++[data-slot="button"][data-variant="default"] {
++  --raised-fill: var(--primary);
++}
++[data-raised="message-action"] {
++  --raised-fill: var(--message-action);
++}
++:is([data-slot="button"][data-variant="destructive"], [data-raised="destructive"]) {
++  --raised-fill: var(--destructive);
++}
++
++:is(
++  [data-slot="button"]:is([data-variant="default"], [data-variant="destructive"]),
++  [data-raised]
++):not(:disabled) {
++  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 60%);
++  box-shadow:
++    var(--raised-drop),
++    0 0 0 1px color-mix(in oklab, var(--raised-fill) 74%, black),
++    var(--raised-inner),
++    var(--raised-highlight) !important;
++}
++:is(
++    [data-slot="button"]:is([data-variant="default"], [data-variant="destructive"]),
++    [data-raised]
++  ):not(:disabled):is(:active, [data-pressed]) {
++  background-image: none;
++  box-shadow:
++    0 0 0 1px color-mix(in oklab, var(--raised-fill) 74%, black),
++    var(--raised-press) !important;
++}
++
++[data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):not(:disabled) {
++  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.05), rgb(255 255 255 / 0));
++  box-shadow: var(--raised-neutral-drop), var(--raised-neutral-highlight) !important;
++}
++[data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):not(:disabled):is(
++    :active,
++    [data-pressed]
++  ) {
++  background-image: none;
++  box-shadow: var(--raised-press) !important;
++}
+diff --git a/apps/web/src/rightPanelStore.ts b/apps/web/src/rightPanelStore.ts
+index a9885f8aeb..53f66b498b 100644
+--- a/apps/web/src/rightPanelStore.ts
++++ b/apps/web/src/rightPanelStore.ts
+@@ -335,7 +335,7 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
+ };
+ 
+ const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
+-  inlineOpen: true,
++  inlineOpen: false,
+   popoverOpen: false,
+ };
+ 
+@@ -557,7 +557,10 @@ const updateThreadPanelVisibilityMap = (
+ ): Record<string, ThreadPanelVisibility> => {
+   const current = byThreadKey[threadKey] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
+   const next = updater(current);
+-  if (next.inlineOpen && !next.popoverOpen) {
++  if (
++    next.inlineOpen === DEFAULT_THREAD_PANEL_VISIBILITY.inlineOpen &&
++    next.popoverOpen === DEFAULT_THREAD_PANEL_VISIBILITY.popoverOpen
++  ) {
+     if (!(threadKey in byThreadKey)) return byThreadKey;
+     const { [threadKey]: _removed, ...rest } = byThreadKey;
+     return rest;
+@@ -990,8 +993,8 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
+             persistedState.threadPanelVisibilityByThreadKey as Record<string, unknown>,
+           ).flatMap(([threadKey, value]) => {
+             if (!value || typeof value !== "object" || !("inlineOpen" in value)) return [];
+-            return value.inlineOpen === false
+-              ? [[threadKey, { inlineOpen: false, popoverOpen: false }]]
++            return value.inlineOpen === true
++              ? [[threadKey, { inlineOpen: true, popoverOpen: false }]]
+               : [];
+           }),
+         )
+@@ -1787,7 +1790,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
+         threadPanelVisibilityByThreadKey: Object.fromEntries(
+           Object.entries(state.threadPanelVisibilityByThreadKey).flatMap(
+             ([threadKey, visibility]) =>
+-              visibility.inlineOpen ? [] : [[threadKey, { inlineOpen: false, popoverOpen: false }]],
++              visibility.inlineOpen ? [[threadKey, { inlineOpen: true, popoverOpen: false }]] : [],
+           ),
+         ),
+         terminalObservationsByThreadKey: Object.fromEntries(

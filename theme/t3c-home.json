@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "T3C Home",
+  "appearance": "dark",
+  "canvas": "#0a0a0a",
+  "accent": "#d4d4d4",
+  "colors": {
+    "sidebar": "#070707",
+    "chrome": "#070707",
+    "border": "#1f1f1f",
+    "sidebarBorder": "#181818",
+    "surface": "#0f0f0f",
+    "surfaceRaised": "#161616",
+    "textMuted": "#8f8f8f",
+    "sidebarMutedForeground": "#737373",
+    "focus": "#d4d4d4",
+    "accentForeground": "#0a0a0a",
+    "messageAction": "#d4d4d4",
+    "messageActionForeground": "#0a0a0a",
+    "messageActionHover": "#ededed"
+  },
+  "css": ".dark [data-workspace-area=\"conversation\"]:not([data-draft-hero]) {\n  background:\n    linear-gradient(color-mix(in oklab, var(--background, #0a0a0a) 80%, transparent), color-mix(in oklab, var(--background, #0a0a0a) 80%, transparent)),\n    var(--theme-background-image) center / cover no-repeat !important;\n  image-rendering: pixelated;\n}\n.dark [data-workspace-area=\"conversation\"]:not([data-draft-hero]) * {\n  image-rendering: auto;\n}\n.dark [data-slot=\"composer-host\"] {\n  background: color-mix(in oklab, #121212 72%, transparent) !important;\n  backdrop-filter: blur(18px);\n  border-color: rgb(255 255 255 / 0.1) !important;\n}\n.dark [data-user-message-bubble] {\n  background: color-mix(in oklab, #1a1a1a 80%, transparent) !important;\n  backdrop-filter: blur(10px);\n}"
+}
