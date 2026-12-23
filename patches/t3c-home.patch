@@ -1,5 +1,5 @@
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index 467f28b40e..3464068d6f 100644
+index 467f28b4..3464068d 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
 @@ -367,6 +367,7 @@ import {
@@ -91,7 +91,7 @@ index 467f28b40e..3464068d6f 100644
  
              {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser ? (
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 17d771e777..57886bf7e6 100644
+index 17d771e7..57886bf7 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -271,6 +271,7 @@ import {
@@ -122,7 +122,7 @@ index 17d771e777..57886bf7e6 100644
    );
  }
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 4e2aab80a4..f892c03a0f 100644
+index 4e2aab80..f892c03a 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
 @@ -5430,7 +5430,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
@@ -135,7 +135,7 @@ index 4e2aab80a4..f892c03a0f 100644
                    showMobilePendingAnswerActions &&
                      keys.length === 0 &&
 diff --git a/apps/web/src/components/chat/ComposerPrimaryActions.tsx b/apps/web/src/components/chat/ComposerPrimaryActions.tsx
-index 59efaba6c3..dc06ef018b 100644
+index 59efaba6..dc06ef01 100644
 --- a/apps/web/src/components/chat/ComposerPrimaryActions.tsx
 +++ b/apps/web/src/components/chat/ComposerPrimaryActions.tsx
 @@ -187,6 +187,7 @@ function StopGenerationButton({
@@ -155,7 +155,7 @@ index 59efaba6c3..dc06ef018b 100644
        ref={pointer === null ? undefined : watchModifier}
        onPointerEnter={syncPointer}
 diff --git a/apps/web/src/components/chat/ComposerSurface.tsx b/apps/web/src/components/chat/ComposerSurface.tsx
-index 2b86a58d4c..730e1f4d26 100644
+index 2b86a58d..730e1f4d 100644
 --- a/apps/web/src/components/chat/ComposerSurface.tsx
 +++ b/apps/web/src/components/chat/ComposerSurface.tsx
 @@ -68,7 +68,7 @@ function ContextStrip({ className, ...props }: ComponentProps<"div">) {
@@ -169,7 +169,7 @@ index 2b86a58d4c..730e1f4d26 100644
        {...props}
 diff --git a/apps/web/src/components/chat/ComposerThreadMeters.tsx b/apps/web/src/components/chat/ComposerThreadMeters.tsx
 new file mode 100644
-index 0000000000..df48c8272e
+index 00000000..df48c827
 --- /dev/null
 +++ b/apps/web/src/components/chat/ComposerThreadMeters.tsx
 @@ -0,0 +1,190 @@
@@ -364,7 +364,7 @@ index 0000000000..df48c8272e
 +  );
 +}
 diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
-index 274de57d7d..26dd364588 100644
+index 274de57d..26dd3645 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.tsx
 +++ b/apps/web/src/components/chat/MessagesTimeline.tsx
 @@ -54,6 +54,7 @@ const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
@@ -386,7 +386,7 @@ index 274de57d7d..26dd364588 100644
              // Scopes the find ::highlight rules in index.css to a timeline that is searching.
 diff --git a/apps/web/src/components/home/HomeCard.tsx b/apps/web/src/components/home/HomeCard.tsx
 new file mode 100644
-index 0000000000..39762395d5
+index 00000000..39762395
 --- /dev/null
 +++ b/apps/web/src/components/home/HomeCard.tsx
 @@ -0,0 +1,133 @@
@@ -525,7 +525,7 @@ index 0000000000..39762395d5
 +}
 diff --git a/apps/web/src/components/home/HomeDashboard.tsx b/apps/web/src/components/home/HomeDashboard.tsx
 new file mode 100644
-index 0000000000..590d5efd2c
+index 00000000..590d5efd
 --- /dev/null
 +++ b/apps/web/src/components/home/HomeDashboard.tsx
 @@ -0,0 +1,143 @@
@@ -674,7 +674,7 @@ index 0000000000..590d5efd2c
 +}
 diff --git a/apps/web/src/components/home/HomeMachineCards.tsx b/apps/web/src/components/home/HomeMachineCards.tsx
 new file mode 100644
-index 0000000000..bc236c828e
+index 00000000..bc236c82
 --- /dev/null
 +++ b/apps/web/src/components/home/HomeMachineCards.tsx
 @@ -0,0 +1,276 @@
@@ -956,10 +956,10 @@ index 0000000000..bc236c828e
 +}
 diff --git a/apps/web/src/components/home/HomePullRequestCards.tsx b/apps/web/src/components/home/HomePullRequestCards.tsx
 new file mode 100644
-index 0000000000..86409c2fbb
+index 00000000..eca76337
 --- /dev/null
 +++ b/apps/web/src/components/home/HomePullRequestCards.tsx
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,289 @@
 +import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 +import type { EnvironmentId, PullRequestListInput } from "@t3tools/contracts";
 +import { useGT } from "gt-react";
@@ -998,29 +998,43 @@ index 0000000000..86409c2fbb
 +
 +/**
 + * Pull requests come from each connected environment's source-control host
-+ * (GitHub via the `gh` CLI on this setup) plus PRs linked to threads.
++ * (GitHub via the `gh` CLI on this setup) plus your own PRs linked to threads.
++ * Never ask for `involvement: "all"`: a fork resolves to its upstream repository,
++ * so that returns every open PR there.
 + */
 +export function useHomePullRequests(
 +  environmentIds: ReadonlyArray<EnvironmentId>,
 +  threads: ReadonlyArray<EnvironmentThreadShell>,
 +) {
-+  const openList = usePullRequestHostList(
-+    targetsFor(environmentIds, { state: "open", involvement: "all", limit: OPEN_LIMIT }),
++  const authoredList = usePullRequestHostList(
++    targetsFor(environmentIds, { state: "open", involvement: "authored", limit: OPEN_LIMIT }),
++  );
++  const reviewingList = usePullRequestHostList(
++    targetsFor(environmentIds, { state: "open", involvement: "reviewing", limit: OPEN_LIMIT }),
 +  );
 +  const mergedList = usePullRequestHostList(
 +    targetsFor(environmentIds, { state: "merged", involvement: "authored", limit: MERGED_LIMIT }),
 +  );
 +  const linked = threads.flatMap((thread) =>
-+    thread.pullRequests.map((link) => ({ threadTitle: thread.title, link })),
++    thread.pullRequests.map((link) => ({
++      environmentId: thread.environmentId,
++      threadTitle: thread.title,
++      link,
++    })),
 +  );
 +  const all = mergeHomePullRequests(
-+    [...(openList.data?.entries ?? []), ...(mergedList.data?.entries ?? [])],
++    [
++      ...(authoredList.data?.entries ?? []),
++      ...(reviewingList.data?.entries ?? []),
++      ...(mergedList.data?.entries ?? []),
++    ],
 +    linked,
++    { ...mergedList.data?.viewers, ...reviewingList.data?.viewers, ...authoredList.data?.viewers },
 +  );
 +  return {
 +    open: all.filter((pr) => pr.state === "open"),
 +    merged: all.filter((pr) => pr.state === "merged"),
-+    isPending: openList.isPending && linked.length === 0,
++    isPending: authoredList.isPending || reviewingList.isPending,
 +  };
 +}
 +
@@ -1237,7 +1251,7 @@ index 0000000000..86409c2fbb
 +}
 diff --git a/apps/web/src/components/home/HomeThreadCards.tsx b/apps/web/src/components/home/HomeThreadCards.tsx
 new file mode 100644
-index 0000000000..97e1f60746
+index 00000000..97e1f607
 --- /dev/null
 +++ b/apps/web/src/components/home/HomeThreadCards.tsx
 @@ -0,0 +1,123 @@
@@ -1366,7 +1380,7 @@ index 0000000000..97e1f60746
 +}
 diff --git a/apps/web/src/components/home/HomeUsageCards.tsx b/apps/web/src/components/home/HomeUsageCards.tsx
 new file mode 100644
-index 0000000000..b76b84d5c1
+index 00000000..b76b84d5
 --- /dev/null
 +++ b/apps/web/src/components/home/HomeUsageCards.tsx
 @@ -0,0 +1,420 @@
@@ -1792,7 +1806,7 @@ index 0000000000..b76b84d5c1
 +}
 diff --git a/apps/web/src/components/home/home.css b/apps/web/src/components/home/home.css
 new file mode 100644
-index 0000000000..6d369bdae3
+index 00000000..6d369bda
 --- /dev/null
 +++ b/apps/web/src/components/home/home.css
 @@ -0,0 +1,40 @@
@@ -1836,12 +1850,55 @@ index 0000000000..6d369bdae3
 +    transform: translateY(4px);
 +  }
 +}
+diff --git a/apps/web/src/components/home/homeDashboard.logic.test.ts b/apps/web/src/components/home/homeDashboard.logic.test.ts
+new file mode 100644
+index 00000000..a53edf76
+--- /dev/null
++++ b/apps/web/src/components/home/homeDashboard.logic.test.ts
+@@ -0,0 +1,37 @@
++import { describe, expect, it } from "vite-plus/test";
++
++import { mergeHomePullRequests, type HomeLinkedPullRequestSource } from "./homeDashboard.logic";
++
++const linked = (number: number, login: string | null): HomeLinkedPullRequestSource => ({
++  environmentId: "work",
++  threadTitle: "Thread",
++  link: {
++    host: "github.com",
++    repository: "pingdotgg/t3code",
++    number,
++    url: `https://github.com/pingdotgg/t3code/pull/${number}`,
++    source: "agent",
++    linkedAt: "2026-12-23T00:00:00.000Z",
++    snapshot: {
++      state: "open",
++      title: `PR ${number}`,
++      headBranch: "branch",
++      isDraft: false,
++      updatedAt: null,
++      author: login === null ? null : { login },
++    },
++  },
++});
++
++describe("mergeHomePullRequests", () => {
++  const links = [linked(1, "Me"), linked(2, "someone-else"), linked(3, null)];
++
++  it("keeps only linked pull requests the signed-in account wrote", () => {
++    const merged = mergeHomePullRequests([], links, { "work github.com": "me" });
++    expect(merged.map((pr) => pr.number)).toEqual([1]);
++  });
++
++  it("does not borrow the account of another machine", () => {
++    expect(mergeHomePullRequests([], links, { "home github.com": "me" })).toEqual([]);
++  });
++});
 diff --git a/apps/web/src/components/home/homeDashboard.logic.ts b/apps/web/src/components/home/homeDashboard.logic.ts
 new file mode 100644
-index 0000000000..595e2c73a8
+index 00000000..4a7c8168
 --- /dev/null
 +++ b/apps/web/src/components/home/homeDashboard.logic.ts
-@@ -0,0 +1,277 @@
+@@ -0,0 +1,282 @@
 +import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 +
 +const DAY_MS = 24 * 60 * 60 * 1000;
@@ -2038,6 +2095,7 @@ index 0000000000..595e2c73a8
 +}
 +
 +export interface HomeLinkedPullRequestSource {
++  readonly environmentId: string;
 +  readonly threadTitle: string;
 +  readonly link: {
 +    readonly host: string;
@@ -2068,6 +2126,8 @@ index 0000000000..595e2c73a8
 +export function mergeHomePullRequests(
 +  listed: ReadonlyArray<HomeListPullRequestSource>,
 +  linked: ReadonlyArray<HomeLinkedPullRequestSource>,
++  /** Signed-in login per `${environmentId} ${host}`, as `mergePullRequestLists` keys them. */
++  viewers: Readonly<Record<string, string>>,
 +): ReadonlyArray<HomePullRequest> {
 +  const byKey = new Map<string, HomePullRequest>();
 +  for (const entry of listed) {
@@ -2091,11 +2151,13 @@ index 0000000000..595e2c73a8
 +      deletions: entry.deletions,
 +    });
 +  }
-+  for (const { threadTitle, link } of linked) {
++  for (const { environmentId, threadTitle, link } of linked) {
 +    if (link.source === "stack-dismissed") continue;
 +    const key = pullRequestKey(link.host, link.repository, link.number);
 +    if (byKey.has(key)) continue;
 +    const snapshot = link.snapshot;
++    const viewer = viewers[`${environmentId} ${link.host}`]?.toLowerCase();
++    if (viewer === undefined || snapshot?.author?.login.toLowerCase() !== viewer) continue;
 +    byKey.set(key, {
 +      key,
 +      url: link.url,
@@ -2121,7 +2183,7 @@ index 0000000000..595e2c73a8
 +}
 diff --git a/apps/web/src/components/home/homePorts.ts b/apps/web/src/components/home/homePorts.ts
 new file mode 100644
-index 0000000000..2c2b33d1be
+index 00000000..2c2b33d1
 --- /dev/null
 +++ b/apps/web/src/components/home/homePorts.ts
 @@ -0,0 +1,17 @@
@@ -2143,7 +2205,7 @@ index 0000000000..2c2b33d1be
 +  };
 +}
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index a98b2330dc..7fc7251b9d 100644
+index a98b2330..7fc7251b 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
 @@ -1,4 +1,10 @@
@@ -2198,7 +2260,7 @@ index a98b2330dc..7fc7251b9d 100644
        </div>
 diff --git a/apps/web/src/components/sidebar/SidebarEnvironmentSwitcher.tsx b/apps/web/src/components/sidebar/SidebarEnvironmentSwitcher.tsx
 new file mode 100644
-index 0000000000..cbdeaa3732
+index 00000000..cbdeaa37
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarEnvironmentSwitcher.tsx
 @@ -0,0 +1,255 @@
@@ -2458,7 +2520,7 @@ index 0000000000..cbdeaa3732
 +  );
 +}
 diff --git a/apps/web/src/components/ui/button.tsx b/apps/web/src/components/ui/button.tsx
-index b9c83043ae..d471735185 100644
+index b9c83043..d4717351 100644
 --- a/apps/web/src/components/ui/button.tsx
 +++ b/apps/web/src/components/ui/button.tsx
 @@ -100,6 +100,7 @@ function Button({ className, variant, size, render, ...props }: ButtonProps) {
@@ -2470,7 +2532,7 @@ index b9c83043ae..d471735185 100644
    };
  
 diff --git a/apps/web/src/index.css b/apps/web/src/index.css
-index f5d33893a3..a7a5ea111e 100644
+index f5d33893..a7a5ea11 100644
 --- a/apps/web/src/index.css
 +++ b/apps/web/src/index.css
 @@ -2067,6 +2067,45 @@ code {
@@ -2589,7 +2651,7 @@ index f5d33893a3..a7a5ea111e 100644
 +  box-shadow: var(--raised-press) !important;
 +}
 diff --git a/apps/web/src/rightPanelStore.ts b/apps/web/src/rightPanelStore.ts
-index a9885f8aeb..53f66b498b 100644
+index a9885f8a..53f66b49 100644
 --- a/apps/web/src/rightPanelStore.ts
 +++ b/apps/web/src/rightPanelStore.ts
 @@ -335,7 +335,7 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
