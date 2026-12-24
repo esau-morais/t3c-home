@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Clones T3 Code at the pinned tag, applies the patch, builds the web app and adds the theme.
-// Usage: node install.mjs [checkout-dir]   (default: ./t3code)
+// Usage: node install.mjs [checkout-dir] [--openbot]   (default: ./t3code)
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -9,8 +9,10 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const tag = readFileSync(join(root, "T3CODE_VERSION"), "utf8").trim();
-const checkout = resolve(process.argv[2] ?? join(root, "t3code"));
-const patch = join(root, "patches", "t3c-home.patch");
+const args = process.argv.slice(2);
+const openbot = args.includes("--openbot");
+const checkout = resolve(args.find((arg) => !arg.startsWith("--")) ?? join(root, "t3code"));
+const patches = ["t3c-home.patch", ...(openbot ? ["t3c-openbot.patch"] : [])];
 
 function run(command, args, cwd) {
   console.log(`\n> ${command} ${args.join(" ")}`);
@@ -23,6 +25,11 @@ function run(command, args, cwd) {
   }
 }
 
+if (openbot && process.platform === "win32") {
+  console.error("Run this inside WSL: the OpenBot build and its connector don't run on Windows.");
+  process.exit(1);
+}
+
 if (existsSync(checkout)) {
   console.error(`${checkout} already exists. Remove it or pass another folder.`);
   process.exit(1);
@@ -30,8 +37,11 @@ if (existsSync(checkout)) {
 
 // autocrlf=false keeps the files byte-for-byte as the patch expects them.
 run("git", ["clone", "-c", "core.autocrlf=false", "--depth", "1", "--branch", tag, "https://github.com/pingdotgg/t3code.git", checkout]);
-run("git", ["apply", "--whitespace=nowarn", patch], checkout);
+for (const patch of patches) {
+  run("git", ["apply", "--whitespace=nowarn", join(root, "patches", patch)], checkout);
+}
 run("vp", ["i"], checkout);
+if (openbot) run("node", ["scripts/build-openbot-embed.mjs"], checkout);
 run("vp", ["build"], join(checkout, "apps", "web"));
 
 const themes = join(process.env.T3CODE_HOME ?? join(homedir(), ".t3"), "userdata", "themes");
@@ -48,3 +58,8 @@ Done. In T3 Code:
   2. Paste: ${join(checkout, "apps", "web", "dist")}
   3. Trust and Use, then pick "T3C Home" in Settings > Appearance
 `);
+if (openbot) {
+  console.log(`Start the OpenBot connector, which runs from this checkout:
+  node ${join(checkout, "scripts", "install-openbot-proxy-agent.mjs")}
+`);
+}
