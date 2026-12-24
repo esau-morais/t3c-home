@@ -43,10 +43,12 @@ Puts your [OpenBot](https://github.com/openbot-hub/openbot) agents above your th
 
 This lives on the `openbot` branch, so `main` stays without it.
 
-This version changes two things from t3-openbot:
+This version changes these things from t3-openbot:
 
 - **Bots in threads work on WSL too.** Each connected machine has its own switch, instead of only the local one.
 - **Pixel avatars.** Each bot gets a creature drawn from its OpenBot seed and color. The eyes blink while it works and dim when it fails.
+- **T3 Code's own model picker.** Bots use the same picker as threads, with the provider rail, search, favorites and effort column.
+- **Same look as threads.** The OpenBot home and bot chats get the dithered backdrops, and the home lists your bots in dashboard cards.
 
 You also need [bun](https://bun.sh), and macOS, Linux or WSL with systemd. On Windows, run this inside WSL:
 

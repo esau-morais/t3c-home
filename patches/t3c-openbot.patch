@@ -440,7 +440,7 @@ index 0000000000..a1875e7576
 +}
 diff --git a/apps/web/src/openbot/OpenBotChatView.tsx b/apps/web/src/openbot/OpenBotChatView.tsx
 new file mode 100644
-index 0000000000..50387c3219
+index 0000000000..67853d3cf7
 --- /dev/null
 +++ b/apps/web/src/openbot/OpenBotChatView.tsx
 @@ -0,0 +1,573 @@
@@ -720,7 +720,7 @@ index 0000000000..50387c3219
 +  const [talkingTo, setTalkingTo] = useState<string | null>(null);
 +
 +  return (
-+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
++    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
 +      <div className="relative flex min-h-0 flex-1 flex-col">
 +        {bridge && voiceAgentId && talkingTo === voiceAgentId ? (
 +          <OpenBotVoice
@@ -733,7 +733,7 @@ index 0000000000..50387c3219
 +        <div
 +          ref={scrollRef}
 +          onScroll={onScroll}
-+          className="chat-composer-lane min-h-0 flex-1 overflow-y-auto overscroll-y-contain scrollbar-gutter-both pt-5"
++          className="messages-timeline-scroll chat-composer-lane min-h-0 flex-1 overflow-y-auto overscroll-y-contain scrollbar-gutter-both pt-5"
 +        >
 +          <div
 +            ref={contentRef}
@@ -1019,10 +1019,10 @@ index 0000000000..50387c3219
 +}
 diff --git a/apps/web/src/openbot/OpenBotComposer.tsx b/apps/web/src/openbot/OpenBotComposer.tsx
 new file mode 100644
-index 0000000000..cd93513dd0
+index 0000000000..742685cf08
 --- /dev/null
 +++ b/apps/web/src/openbot/OpenBotComposer.tsx
-@@ -0,0 +1,527 @@
+@@ -0,0 +1,529 @@
 +import { useGT } from "gt-react";
 +import { AudioLinesIcon, FileIcon, MicIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
 +import {
@@ -1494,6 +1494,7 @@ index 0000000000..cd93513dd0
 +                    render={
 +                      <button
 +                        type="button"
++                        data-raised="destructive"
 +                        disabled={stopping}
 +                        onClick={() => void stop()}
 +                        aria-label={stopping ? gt`Stopping` : gt`Stop generation`}
@@ -1515,6 +1516,7 @@ index 0000000000..cd93513dd0
 +                ) : (
 +                  <button
 +                    type="button"
++                    data-raised="message-action"
 +                    disabled={!bridge || sending || uploading || !hasContent}
 +                    aria-label={gt`Send message`}
 +                    aria-busy={sending || undefined}
@@ -2804,32 +2806,41 @@ index 0000000000..3fc65d1d0a
 +}
 diff --git a/apps/web/src/openbot/OpenBotHome.tsx b/apps/web/src/openbot/OpenBotHome.tsx
 new file mode 100644
-index 0000000000..49f35f00c4
+index 0000000000..d5de42665e
 --- /dev/null
 +++ b/apps/web/src/openbot/OpenBotHome.tsx
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,343 @@
 +import { useNavigate } from "@tanstack/react-router";
 +import { T, useGT, useMessages } from "gt-react";
-+import { HashIcon, PlayIcon, SquareIcon } from "lucide-react";
++import {
++  BotIcon,
++  CalendarClockIcon,
++  HashIcon,
++  PlayIcon,
++  SquareIcon,
++  WorkflowIcon,
++} from "lucide-react";
 +import { useState } from "react";
 +
++import { HomeCard, HomeCardEmpty } from "../components/home/HomeCard";
++import "../components/home/home.css";
 +import { Button } from "../components/ui/button";
 +import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 +import { Switch } from "../components/ui/switch";
 +import { useClientSettings } from "../hooks/useSettings";
 +import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "../timestampFormat";
 +import { OpenBotAvatar } from "./OpenBotAvatar";
-+import {
-+  OpenBotLoaded,
-+  OpenBotPage,
-+  OpenBotRows,
-+  OpenBotSection,
-+  showOpenBotError,
-+} from "./OpenBotPanel";
++import { OpenBotLoaded, OpenBotPage, showOpenBotError } from "./OpenBotPanel";
++import { stripPreviewMarkdown } from "./openBotPreview";
 +import { useOpenBotData } from "./useOpenBotData";
-+import type { OpenBotBridge, OpenBotSnapshot, OpenBotWorkflow } from "./openbot-api.types";
++import type {
++  OpenBotAgentSummary,
++  OpenBotBridge,
++  OpenBotSnapshot,
++  OpenBotWorkflow,
++} from "./openbot-api.types";
 +
-+/** What the bots will do next, across all of them. */
++/** The bots, and what they will do next. */
 +export function OpenBotHome({
 +  bridge,
 +  snapshot,
@@ -2839,36 +2850,71 @@ index 0000000000..49f35f00c4
 +}) {
 +  const gt = useGT();
 +  const { capabilities, changes, activeHostId } = snapshot;
-+  if (!capabilities?.calendar && !capabilities?.workflows) {
-+    return (
-+      <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
-+        <T>Select an agent in the sidebar to start chatting.</T>
-+      </div>
-+    );
-+  }
 +  return (
 +    <OpenBotPage>
-+      {capabilities.calendar ? (
-+        <OpenBotSection title={gt`Up next`}>
++      <BotsCard agents={snapshot.agents} />
++      {capabilities?.calendar ? (
++        <HomeCard icon={CalendarClockIcon} title={gt`Up next`}>
 +          <Upcoming
 +            bridge={bridge}
 +            snapshot={snapshot}
 +            id={activeHostId ?? ""}
 +            version={changes.routines}
 +          />
-+        </OpenBotSection>
++        </HomeCard>
 +      ) : null}
-+      {capabilities.workflows ? (
-+        <OpenBotSection title={gt`Workflows`}>
++      {capabilities?.workflows ? (
++        <HomeCard icon={WorkflowIcon} title={gt`Workflows`}>
 +          <Workflows
 +            bridge={bridge}
 +            id={activeHostId ?? ""}
 +            version={changes.workflows}
 +            canPause={capabilities.workflowPause}
 +          />
-+        </OpenBotSection>
++        </HomeCard>
 +      ) : null}
 +    </OpenBotPage>
++  );
++}
++
++function BotsCard({ agents }: { readonly agents: readonly OpenBotAgentSummary[] }) {
++  const gt = useGT();
++  const navigate = useNavigate();
++  const detail = (agent: OpenBotAgentSummary) => {
++    if (agent.pendingPromptCount > 0) return gt`Needs input`;
++    if (agent.status === "working") return gt`Working…`;
++    return stripPreviewMarkdown(agent.preview) || (agent.title ?? "").trim();
++  };
++  return (
++    <HomeCard icon={BotIcon} title={gt`Bots`} count={agents.length}>
++      {agents.length === 0 ? (
++        <HomeCardEmpty>{gt`No bots yet`}</HomeCardEmpty>
++      ) : (
++        <ul className="-mx-1.5 grid grid-cols-1 gap-0.5 sm:grid-cols-2">
++          {agents.map((agent) => (
++            <li key={agent.id} className="min-w-0">
++              <button
++                type="button"
++                onClick={() =>
++                  void navigate({ to: "/openbot", search: { kind: "agent", id: agent.id } })
++                }
++                className="flex w-full cursor-pointer items-center gap-3 rounded-md px-1.5 py-2 text-start outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
++              >
++                <OpenBotAvatar agent={agent} size={32} />
++                <span className="min-w-0 flex-1">
++                  <span className="block truncate text-sm font-medium text-foreground">
++                    {agent.name}
++                  </span>
++                  <span className="block truncate text-xs text-muted-foreground">
++                    {detail(agent)}
++                  </span>
++                </span>
++              </button>
++            </li>
++          ))}
++        </ul>
++      )}
++    </HomeCard>
 +  );
 +}
 +
@@ -2889,9 +2935,12 @@ index 0000000000..49f35f00c4
 +  const format = useClientSettings((settings) => settings.timestampFormat);
 +  const upcoming = useOpenBotData(id, version, () => bridge.features.listUpcoming());
 +  return (
-+    <OpenBotLoaded source={upcoming} empty={gt`No routines in the next 7 days.`}>
++    <OpenBotLoaded
++      source={upcoming}
++      empty={<HomeCardEmpty>{gt`No routines in the next 7 days.`}</HomeCardEmpty>}
++    >
 +      {(runs) => (
-+        <OpenBotRows>
++        <ul className="-mx-1.5 flex flex-col">
 +          {runs.map((entry) => {
 +            const agent =
 +              entry.owner.kind === "agent"
@@ -2908,7 +2957,7 @@ index 0000000000..49f35f00c4
 +                      search: { kind: entry.owner.kind, id: entry.owner.id, tab: "routines" },
 +                    })
 +                  }
-+                  className="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-start outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
++                  className="flex w-full cursor-pointer items-center gap-3 rounded-md px-1.5 py-2 text-start outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 +                >
 +                  {agent ? (
 +                    <OpenBotAvatar agent={agent} size={32} showStatusBadge={false} />
@@ -2932,7 +2981,7 @@ index 0000000000..49f35f00c4
 +              </li>
 +            );
 +          })}
-+        </OpenBotRows>
++        </ul>
 +      )}
 +    </OpenBotLoaded>
 +  );
@@ -2952,9 +3001,12 @@ index 0000000000..49f35f00c4
 +  const gt = useGT();
 +  const workflows = useOpenBotData(id, version, () => bridge.features.listWorkflows());
 +  return (
-+    <OpenBotLoaded source={workflows} empty={gt`No workflows yet. Build them in OpenBot.`}>
++    <OpenBotLoaded
++      source={workflows}
++      empty={<HomeCardEmpty>{gt`No workflows yet. Build them in OpenBot.`}</HomeCardEmpty>}
++    >
 +      {(items) => (
-+        <OpenBotRows>
++        <ul className="-mx-1.5 flex flex-col">
 +          {items.map((workflow) => (
 +            <WorkflowRow
 +              key={workflow.id}
@@ -2964,7 +3016,7 @@ index 0000000000..49f35f00c4
 +              onChanged={workflows.reload}
 +            />
 +          ))}
-+        </OpenBotRows>
++        </ul>
 +      )}
 +    </OpenBotLoaded>
 +  );
@@ -3024,7 +3076,7 @@ index 0000000000..49f35f00c4
 +      : null,
 +  ].filter((part) => part !== null);
 +  return (
-+    <li className="flex items-center gap-1 py-2 ps-4 pe-2">
++    <li className="flex items-center gap-1 px-1.5 py-2">
 +      <span className="min-w-0 flex-1">
 +        <span className="block truncate text-sm font-medium text-foreground">{title}</span>
 +        <span className="block truncate text-xs text-muted-foreground tabular-nums">
@@ -5299,10 +5351,10 @@ index 0000000000..7860337d3f
 +}
 diff --git a/apps/web/src/openbot/OpenBotMessage.tsx b/apps/web/src/openbot/OpenBotMessage.tsx
 new file mode 100644
-index 0000000000..9d6aee8f73
+index 0000000000..0aedb1bac1
 --- /dev/null
 +++ b/apps/web/src/openbot/OpenBotMessage.tsx
-@@ -0,0 +1,428 @@
+@@ -0,0 +1,429 @@
 +import { hasThreadLinks } from "@t3tools/shared/threadLinks";
 +import { useGT, useMessages } from "gt-react";
 +import {
@@ -5640,6 +5692,7 @@ index 0000000000..9d6aee8f73
 +      {hasText ? (
 +        <div
 +          dir="auto"
++          data-user-message-bubble=""
 +          className="relative min-w-0 max-w-[80%] rounded-2xl bg-message p-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-message-foreground"
 +        >
 +          {environmentId && hasThreadLinks(message.text)
@@ -5733,62 +5786,33 @@ index 0000000000..9d6aee8f73
 +}
 diff --git a/apps/web/src/openbot/OpenBotModelPicker.tsx b/apps/web/src/openbot/OpenBotModelPicker.tsx
 new file mode 100644
-index 0000000000..70a07d555f
+index 0000000000..905ea0fdcd
 --- /dev/null
 +++ b/apps/web/src/openbot/OpenBotModelPicker.tsx
-@@ -0,0 +1,184 @@
-+import { ProviderDriverKind } from "@t3tools/contracts";
-+import { useGT } from "gt-react";
-+import { ChevronDownIcon } from "lucide-react";
-+import { useState } from "react";
+@@ -0,0 +1,123 @@
++import { useGT, useMessages } from "gt-react";
++import { useRef, useState } from "react";
 +
-+import { ComposerControl } from "../components/chat/ComposerControl";
-+import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 +import {
-+  Menu,
-+  MenuGroup,
-+  MenuGroupLabel,
-+  MenuPopup,
-+  MenuRadioGroup,
-+  MenuRadioItem,
-+  MenuSearchInput,
-+  MenuSeparator,
-+  MenuTrigger,
-+} from "../components/ui/menu";
-+import { toastManager } from "../components/ui/toast";
++  ComposerEffortColumn,
++  describeComposerEffort,
++} from "../components/chat/ComposerModelEffort";
++import { ProviderModelPicker } from "../components/chat/ProviderModelPicker";
++import type { ModelEsque } from "../components/chat/providerIconUtils";
++import type { TraitsSelectionInput } from "../components/chat/TraitsPicker";
++import { useClientSettings } from "../hooks/useSettings";
++import { deriveProviderInstanceEntries } from "../providerInstances";
++import { usePrimaryEnvironmentId } from "../state/environments";
++import { showOpenBotError } from "./OpenBotPanel";
++import {
++  chooseOpenBotModel,
++  OPENBOT_EFFORT_OPTION_ID,
++  openBotDriverKind,
++  openBotInstanceId,
++  type OpenBotModelChoice,
++  openBotProviders,
++} from "./openBotModels.logic";
 +import type { OpenBotAgentSummary, OpenBotBridge, OpenBotModelOption } from "./openbot-api.types";
-+
-+const SEARCH_FROM_MODELS = 8;
-+
-+const PROVIDER_LABELS: Readonly<Record<string, string>> = {
-+  claude: "Claude",
-+  codex: "Codex",
-+  antigravity: "Antigravity",
-+  cursor: "Cursor",
-+  grok: "Grok",
-+  opencode: "OpenCode",
-+  copilot: "Copilot",
-+  openrouter: "OpenRouter",
-+  deepseek: "DeepSeek",
-+};
-+
-+function providerLabel(provider: string): string {
-+  return PROVIDER_LABELS[provider] ?? `${provider.slice(0, 1).toUpperCase()}${provider.slice(1)}`;
-+}
-+
-+function ProviderIcon({ provider }: { readonly provider: string }) {
-+  return (
-+    <ProviderInstanceIcon
-+      driverKind={ProviderDriverKind.make(provider === "claude" ? "claudeAgent" : provider)}
-+      displayName={providerLabel(provider)}
-+      className="size-4"
-+      iconClassName="size-4"
-+    />
-+  );
-+}
-+
-+const modelKey = (model: { readonly provider: string; readonly id: string }) =>
-+  `${model.provider}\u0000${model.id}`;
 +
 +export function OpenBotModelPicker({
 +  agent,
@@ -5800,133 +5824,101 @@ index 0000000000..70a07d555f
 +  readonly bridge: OpenBotBridge | null;
 +}) {
 +  const gt = useGT();
-+  const [saving, setSaving] = useState(false);
-+  const [query, setQuery] = useState("");
++  const messages = useMessages();
++  const environmentId = usePrimaryEnvironmentId();
++  const effortDisplay = useClientSettings((settings) => settings.effortDisplay);
++  // Shown until OpenBot has saved it, so the popup can stay open for the effort pick.
++  const [pending, setPending] = useState<OpenBotModelChoice | null>(null);
++  const latestRef = useRef<OpenBotModelChoice | null>(null);
++  const savesRef = useRef(Promise.resolve());
 +
-+  const current = models.find(
-+    (model) => model.id === agent.model && model.provider === agent.provider,
++  const choice = pending ?? agent;
++  const instanceId = openBotInstanceId(choice.provider);
++  const providers = openBotProviders(
++    models,
++    gt({ context: "heading for reasoning effort levels" })`Effort`,
 +  );
-+  const efforts = current?.supportedReasoningEfforts ?? [];
-+  const needle = query.trim().toLowerCase();
-+  const groups = new Map<string, OpenBotModelOption[]>();
-+  for (const model of models) {
-+    const label = providerLabel(model.provider);
-+    if (needle && !`${label} ${model.name} ${model.id}`.toLowerCase().includes(needle)) continue;
-+    groups.set(model.provider, [...(groups.get(model.provider) ?? []), model]);
++  const entries = deriveProviderInstanceEntries(providers);
++  const modelOptions = new Map<typeof instanceId, readonly ModelEsque[]>(
++    entries.map((entry) => [entry.instanceId, entry.models]),
++  );
++  const activeOptions = modelOptions.get(instanceId) ?? [];
++  // Without its own row the picker would name the provider's first model instead.
++  if (choice.model && !activeOptions.some((option) => option.slug === choice.model)) {
++    modelOptions.set(instanceId, [
++      ...activeOptions,
++      { slug: choice.model, name: choice.model, isUnavailable: models.length > 0 },
++    ]);
 +  }
 +
-+  const save = async (model: OpenBotModelOption, effort: string) => {
++  const save = (next: OpenBotModelChoice) => {
 +    if (!bridge) return;
-+    setSaving(true);
-+    try {
-+      await bridge.setAgentModel(agent.id, model.provider, model.id, effort);
-+    } catch (error) {
-+      toastManager.add({
-+        type: "error",
-+        title: gt`Could not change the model`,
-+        ...(error instanceof Error ? { description: error.message } : {}),
-+      });
-+    }
-+    setSaving(false);
++    latestRef.current = next;
++    setPending(next);
++    savesRef.current = savesRef.current.then(async () => {
++      try {
++        await bridge.setAgentModel(agent.id, next.provider, next.model, next.reasoningEffort);
++      } catch (error) {
++        showOpenBotError(gt`Could not change the model`, error);
++      }
++      if (latestRef.current === next) setPending(null);
++    });
 +  };
 +
-+  const label = current?.name ?? (agent.model || gt`Select model`);
++  const traits = {
++    provider: openBotDriverKind(choice.provider),
++    instanceId,
++    models: entries.find((entry) => entry.instanceId === instanceId)?.models ?? [],
++    model: choice.model,
++    modelOptions: choice.reasoningEffort
++      ? [{ id: OPENBOT_EFFORT_OPTION_ID, value: choice.reasoningEffort }]
++      : [],
++    allowPromptInjectedEffort: false,
++  } satisfies TraitsSelectionInput;
++  const effort = describeComposerEffort(traits, effortDisplay, "sm", messages);
 +
 +  return (
-+    <Menu onOpenChange={(open) => (open ? setQuery("") : undefined)}>
-+      <MenuTrigger
-+        render={
-+          <ComposerControl
-+            className="group/model-trigger min-w-0 max-w-72 shrink"
-+            disabled={saving || models.length === 0}
-+            aria-label={gt`Model: ${{ label }}`}
-+          />
-+        }
-+      >
-+        {agent.provider ? <ProviderIcon provider={agent.provider} /> : null}
-+        <span data-composer-control-label className="min-w-0 truncate">
-+          {label}
-+        </span>
-+        {agent.reasoningEffort ? (
-+          <span
-+            data-composer-control-label
-+            className="-ms-0.5 shrink-0 text-muted-foreground capitalize"
-+          >
-+            {agent.reasoningEffort}
-+          </span>
-+        ) : null}
-+        <ChevronDownIcon data-composer-control-chevron className="size-3!" />
-+      </MenuTrigger>
-+      <MenuPopup align="end" side="top" className="w-72">
-+        {models.length > SEARCH_FROM_MODELS ? (
-+          <MenuSearchInput
-+            value={query}
-+            placeholder={gt`Search models`}
-+            aria-label={gt`Search models`}
-+            onChange={(event) => setQuery(event.target.value)}
-+          />
-+        ) : null}
-+        {current && efforts.length > 1 && !needle ? (
-+          <>
-+            <MenuRadioGroup
-+              value={agent.reasoningEffort}
-+              onValueChange={(effort: string) => void save(current, effort)}
-+            >
-+              <MenuGroup>
-+                <MenuGroupLabel>{gt`Reasoning`}</MenuGroupLabel>
-+                {efforts.map((effort) => (
-+                  <MenuRadioItem key={effort} value={effort} closeOnClick>
-+                    {effort.charAt(0).toUpperCase() + effort.slice(1)}
-+                  </MenuRadioItem>
-+                ))}
-+              </MenuGroup>
-+            </MenuRadioGroup>
-+            <MenuSeparator />
-+          </>
-+        ) : null}
-+        <MenuRadioGroup
-+          value={modelKey({ provider: agent.provider, id: agent.model })}
-+          onValueChange={(key: string) => {
-+            const model = models.find((candidate) => modelKey(candidate) === key);
-+            if (!model) return;
-+            // Keep the chosen effort when the new model has it too.
-+            void save(
-+              model,
-+              model.supportedReasoningEfforts.includes(agent.reasoningEffort)
-+                ? agent.reasoningEffort
-+                : model.defaultReasoningEffort,
-+            );
++    <ProviderModelPicker
++      environmentId={environmentId}
++      isComposerOwned
++      popupAlign="end"
++      disabled={!bridge || models.length === 0}
++      activeInstanceId={instanceId}
++      model={choice.model}
++      lockedProvider={null}
++      instanceEntries={entries}
++      modelOptionsByInstance={modelOptions}
++      triggerClassName="group/model-trigger min-w-13 data-popup-open:bg-accent data-popup-open:text-foreground"
++      triggerSuffix={effort.suffix}
++      triggerDetail={effort.detail}
++      effortColumn={
++        <ComposerEffortColumn
++          traits={{
++            ...traits,
++            onModelOptionsChange: (options) => {
++              const picked = options?.find((option) => option.id === OPENBOT_EFFORT_OPTION_ID);
++              if (typeof picked?.value === "string") {
++                save({ ...choice, reasoningEffort: picked.value });
++              }
++            },
 +          }}
-+        >
-+          {[...groups].map(([provider, options]) => (
-+            <MenuGroup key={provider}>
-+              <MenuGroupLabel>{providerLabel(provider)}</MenuGroupLabel>
-+              {options.map((model) => (
-+                <MenuRadioItem key={modelKey(model)} value={modelKey(model)} closeOnClick>
-+                  <span className="flex min-w-0 items-center gap-2">
-+                    <ProviderIcon provider={provider} />
-+                    <span className="truncate">{model.name}</span>
-+                  </span>
-+                </MenuRadioItem>
-+              ))}
-+            </MenuGroup>
-+          ))}
-+        </MenuRadioGroup>
-+        {groups.size === 0 ? (
-+          <p className="px-2 py-3 text-center text-sm text-muted-foreground">
-+            {gt`No matching models`}
-+          </p>
-+        ) : null}
-+      </MenuPopup>
-+    </Menu>
++        />
++      }
++      onInstanceModelChange={(pickedInstanceId, slug) => {
++        const model = models.find(
++          (option) => option.id === slug && openBotInstanceId(option.provider) === pickedInstanceId,
++        );
++        if (model) save(chooseOpenBotModel(model, choice.reasoningEffort));
++      }}
++    />
 +  );
 +}
 diff --git a/apps/web/src/openbot/OpenBotPanel.tsx b/apps/web/src/openbot/OpenBotPanel.tsx
 new file mode 100644
-index 0000000000..e85b08d43d
+index 0000000000..4359013597
 --- /dev/null
 +++ b/apps/web/src/openbot/OpenBotPanel.tsx
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,143 @@
 +import { useGT } from "gt-react";
 +import { RefreshCwIcon } from "lucide-react";
 +import type { ReactNode } from "react";
@@ -6026,7 +6018,7 @@ index 0000000000..e85b08d43d
 +
 +export function OpenBotRows({ children }: { readonly children: ReactNode }) {
 +  return (
-+    <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/80">
++    <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/70 bg-card">
 +      {children}
 +    </ul>
 +  );
@@ -6039,7 +6031,8 @@ index 0000000000..e85b08d43d
 +  children,
 +}: {
 +  readonly source: OpenBotData<readonly T[]>;
-+  readonly empty: string;
++  /** Text gets a box of its own; a card brings its own empty state. */
++  readonly empty: ReactNode;
 +  readonly children: (items: readonly T[]) => ReactNode;
 +}) {
 +  const gt = useGT();
@@ -6062,8 +6055,9 @@ index 0000000000..e85b08d43d
 +      </div>
 +    );
 +  }
++  if (typeof empty !== "string") return empty;
 +  return (
-+    <p className="rounded-xl border border-dashed border-border px-6 py-8 text-center text-sm text-balance text-muted-foreground">
++    <p className="rounded-lg border border-dashed border-border bg-card px-6 py-8 text-center text-sm text-balance text-muted-foreground">
 +      {empty}
 +    </p>
 +  );
@@ -7263,10 +7257,10 @@ index 0000000000..ca056b70a3
 +}
 diff --git a/apps/web/src/openbot/OpenBotSidebarSection.tsx b/apps/web/src/openbot/OpenBotSidebarSection.tsx
 new file mode 100644
-index 0000000000..a4540baa17
+index 0000000000..bc16046a74
 --- /dev/null
 +++ b/apps/web/src/openbot/OpenBotSidebarSection.tsx
-@@ -0,0 +1,893 @@
+@@ -0,0 +1,885 @@
 +import { useNavigate, useRouterState } from "@tanstack/react-router";
 +import * as Schema from "effect/Schema";
 +import {
@@ -7314,6 +7308,7 @@ index 0000000000..a4540baa17
 +  OpenBotConnectionStatus,
 +} from "./openbot-api.types";
 +import { observeResize } from "~/lib/observeResize";
++import { stripPreviewMarkdown } from "./openBotPreview";
 +import { TILE_GAP, tileRowSizes } from "./tileRows";
 +import { useBotsInThreads } from "./useBotsInThreads";
 +
@@ -7360,15 +7355,6 @@ index 0000000000..a4540baa17
 +  if (status === "ready") return null;
 +  if (status === "proxy_offline" || status === "failed") return "bg-destructive";
 +  return "bg-warning animate-pulse";
-+}
-+
-+function stripPreviewMarkdown(value: string): string {
-+  return value
-+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-+    .replace(/`+/g, "")
-+    .replace(/\*\*|__|~~/g, "")
-+    .replace(/\s+/g, " ")
-+    .trim();
 +}
 +
 +type SidebarItem =
@@ -8767,10 +8753,10 @@ index 0000000000..319f05638f
 +}
 diff --git a/apps/web/src/openbot/OpenBotWorkspaceView.tsx b/apps/web/src/openbot/OpenBotWorkspaceView.tsx
 new file mode 100644
-index 0000000000..3d5a3d356f
+index 0000000000..0952e14773
 --- /dev/null
 +++ b/apps/web/src/openbot/OpenBotWorkspaceView.tsx
-@@ -0,0 +1,796 @@
+@@ -0,0 +1,809 @@
 +/* oxlint-disable t3code/no-unreasoned-state-sync -- OpenBot runs in an external Solid store; this view bridges URL search params and optional Shadow DOM settings screens. */
 +/* oxlint-disable react/exhaustive-effect-dependencies -- embed mounts once per bridge/mode; theme is updated via setColorScheme */
 +import { useNavigate } from "@tanstack/react-router";
@@ -8821,6 +8807,7 @@ index 0000000000..3d5a3d356f
 +import { isElectron } from "../env";
 +import { useRenderedAppearance } from "../hooks/useTheme";
 +import { cn } from "../lib/utils";
++import { workspaceAreaProps } from "../lib/workspaceFocus";
 +import { OpenBotAvatar } from "./OpenBotAvatar";
 +import { OpenBotBrowserPanel } from "./OpenBotBrowserPanel";
 +import { OpenBotChatView } from "./OpenBotChatView";
@@ -8941,6 +8928,27 @@ index 0000000000..3d5a3d356f
 +      ? (marketKinds.find((entry) => entry.id === search.id) ?? marketKinds[0])?.id
 +      : undefined;
 +  const tab = owner && search.tab && tabs.includes(search.tab) ? search.tab : "chat";
++  const title =
++    search.view === "settings"
++      ? gt`Settings`
++      : search.view === "new-agent"
++        ? gt`New agent`
++        : search.view === "new-channel"
++          ? gt`New channel`
++          : appView === "dashboard"
++            ? gt`Dashboard`
++            : appView === "email"
++              ? gt`Email`
++              : appView === "marketplace"
++                ? gt`Marketplace`
++                : (agent?.name ?? channel?.name ?? null);
++  const isHome = status === "ready" && !isUtilityView && !appView && !search.id;
++  // The home and thread backdrops, like the rest of the theme, hang on the conversation area.
++  const contentArea = workspaceAreaProps(
++    owner || isHome || status !== "ready" ? "conversation" : "openbot",
++    1,
++    title ?? "OpenBot",
++  );
 +  const goHome = () => void navigate({ to: "/openbot", search: {} });
 +
 +  useEffect(() => {
@@ -9019,21 +9027,6 @@ index 0000000000..3d5a3d356f
 +  useEffect(() => {
 +    mountedRef.current?.setColorScheme(appearance);
 +  }, [appearance]);
-+
-+  const title =
-+    search.view === "settings"
-+      ? gt`Settings`
-+      : search.view === "new-agent"
-+        ? gt`New agent`
-+        : search.view === "new-channel"
-+          ? gt`New channel`
-+          : appView === "dashboard"
-+            ? gt`Dashboard`
-+            : appView === "email"
-+              ? gt`Email`
-+              : appView === "marketplace"
-+                ? gt`Marketplace`
-+                : (agent?.name ?? channel?.name ?? null);
 +
 +  return (
 +    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
@@ -9139,61 +9132,67 @@ index 0000000000..3d5a3d356f
 +          />
 +        )}
 +      </WorkspacePageHeader>
-+      {showSignIn ? (
-+        <OpenBotSignInCard bridge={bridge} snapshot={snapshot} />
-+      ) : showShadowUtility ? (
-+        <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
-+      ) : bridge && settingsPage && settingsPage !== "app" ? (
-+        <OpenBotSettings
-+          key={`${snapshot.activeHostId}:${settingsPage}`}
-+          bridge={bridge}
-+          page={settingsPage}
-+        />
-+      ) : status === "failed" ? (
-+        <CenteredNotice>
-+          <p className="text-base font-medium text-foreground">
-+            <T>Could not connect to OpenBot</T>
-+          </p>
-+          {snapshot.error ? <p className="max-w-md wrap-anywhere">{snapshot.error}</p> : null}
-+          <Button type="button" size="sm" variant="outline" onClick={() => void bridge?.retry()}>
-+            <RefreshCwIcon />
-+            <T>Try again</T>
-+          </Button>
-+        </CenteredNotice>
-+      ) : status !== "ready" ? (
-+        <CenteredNotice>
-+          <span className="flex items-center gap-2">
-+            <Spinner size="sm" />
-+            {snapshot.activeHostName
-+              ? gt`Connecting to ${{ name: snapshot.activeHostName }}…`
-+              : gt`Connecting to OpenBot…`}
-+          </span>
-+        </CenteredNotice>
-+      ) : bridge && appView ? (
-+        <AppView
-+          bridge={bridge}
-+          snapshot={snapshot}
-+          view={appView}
-+          id={marketKind ?? search.id ?? null}
-+        />
-+      ) : bridge && owner && tab !== "chat" ? (
-+        <TabPanel
-+          key={`${owner.kind}:${owner.id}`}
-+          bridge={bridge}
-+          snapshot={snapshot}
-+          owner={owner}
-+          tab={tab}
-+        />
-+      ) : search.id && conversationOpen ? (
-+        <OpenBotChatView
-+          bridge={bridge}
-+          snapshot={snapshot}
-+          mode={mode}
-+          messageId={search.message ?? null}
-+        />
-+      ) : bridge && !search.id ? (
-+        <OpenBotHome bridge={bridge} snapshot={snapshot} />
-+      ) : null}
++      <div
++        {...contentArea}
++        data-draft-hero={isHome ? "" : undefined}
++        className="relative flex min-h-0 flex-1 flex-col bg-background"
++      >
++        {showSignIn ? (
++          <OpenBotSignInCard bridge={bridge} snapshot={snapshot} />
++        ) : showShadowUtility ? (
++          <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
++        ) : bridge && settingsPage && settingsPage !== "app" ? (
++          <OpenBotSettings
++            key={`${snapshot.activeHostId}:${settingsPage}`}
++            bridge={bridge}
++            page={settingsPage}
++          />
++        ) : status === "failed" ? (
++          <CenteredNotice>
++            <p className="text-base font-medium text-foreground">
++              <T>Could not connect to OpenBot</T>
++            </p>
++            {snapshot.error ? <p className="max-w-md wrap-anywhere">{snapshot.error}</p> : null}
++            <Button type="button" size="sm" variant="outline" onClick={() => void bridge?.retry()}>
++              <RefreshCwIcon />
++              <T>Try again</T>
++            </Button>
++          </CenteredNotice>
++        ) : status !== "ready" ? (
++          <CenteredNotice>
++            <span className="flex items-center gap-2">
++              <Spinner size="sm" />
++              {snapshot.activeHostName
++                ? gt`Connecting to ${{ name: snapshot.activeHostName }}…`
++                : gt`Connecting to OpenBot…`}
++            </span>
++          </CenteredNotice>
++        ) : bridge && appView ? (
++          <AppView
++            bridge={bridge}
++            snapshot={snapshot}
++            view={appView}
++            id={marketKind ?? search.id ?? null}
++          />
++        ) : bridge && owner && tab !== "chat" ? (
++          <TabPanel
++            key={`${owner.kind}:${owner.id}`}
++            bridge={bridge}
++            snapshot={snapshot}
++            owner={owner}
++            tab={tab}
++          />
++        ) : search.id && conversationOpen ? (
++          <OpenBotChatView
++            bridge={bridge}
++            snapshot={snapshot}
++            mode={mode}
++            messageId={search.message ?? null}
++          />
++        ) : bridge && !search.id ? (
++          <OpenBotHome bridge={bridge} snapshot={snapshot} />
++        ) : null}
++      </div>
 +    </div>
 +  );
 +}
@@ -10330,6 +10329,189 @@ index 0000000000..4b91058b1e
 +      ? 0
 +      : items.findLastIndex((item) => item.type === "thread" || item.type === "environment") + 1;
 +  return items.toSpliced(at, 0, ...bots);
++}
+diff --git a/apps/web/src/openbot/openBotModels.logic.test.ts b/apps/web/src/openbot/openBotModels.logic.test.ts
+new file mode 100644
+index 0000000000..ab0beb14b4
+--- /dev/null
++++ b/apps/web/src/openbot/openBotModels.logic.test.ts
+@@ -0,0 +1,55 @@
++import { describe, expect, it } from "vite-plus/test";
++
++import { chooseOpenBotModel, openBotProviders } from "./openBotModels.logic";
++import type { OpenBotModelOption } from "./openbot-api.types";
++
++const model = (provider: string, id: string, efforts: readonly string[]): OpenBotModelOption => ({
++  id,
++  name: id.toUpperCase(),
++  provider,
++  defaultReasoningEffort: efforts[0] ?? "",
++  supportedReasoningEfforts: efforts,
++});
++
++describe("openBotProviders", () => {
++  it("groups models by provider under T3 Code's driver ids", () => {
++    const providers = openBotProviders(
++      [
++        model("claude", "opus", ["medium", "xhigh"]),
++        model("codex", "gpt", ["low", "high"]),
++        model("claude", "haiku", []),
++      ],
++      "Effort",
++    );
++    expect(providers.map((entry) => [entry.instanceId, entry.models.map((m) => m.slug)])).toEqual([
++      ["claudeAgent", ["opus", "haiku"]],
++      ["codex", ["gpt"]],
++    ]);
++  });
++
++  it("offers effort levels only where there is a choice", () => {
++    const [provider] = openBotProviders(
++      [model("claude", "opus", ["medium", "xhigh"]), model("claude", "haiku", ["medium"])],
++      "Effort",
++    );
++    const [opus, haiku] = provider!.models;
++    expect(opus!.capabilities?.optionDescriptors).toMatchObject([
++      {
++        role: "reasoning",
++        options: [
++          { id: "medium", label: "Medium", isDefault: true },
++          { id: "xhigh", label: "Extra High" },
++        ],
++      },
++    ]);
++    expect(haiku!.capabilities?.optionDescriptors).toEqual([]);
++  });
++});
++
++describe("chooseOpenBotModel", () => {
++  it("keeps an effort the new model has and otherwise takes its default", () => {
++    const next = model("codex", "gpt", ["low", "high"]);
++    expect(chooseOpenBotModel(next, "high").reasoningEffort).toBe("high");
++    expect(chooseOpenBotModel(next, "max").reasoningEffort).toBe("low");
++  });
++});
+diff --git a/apps/web/src/openbot/openBotModels.logic.ts b/apps/web/src/openbot/openBotModels.logic.ts
+new file mode 100644
+index 0000000000..0e921e620d
+--- /dev/null
++++ b/apps/web/src/openbot/openBotModels.logic.ts
+@@ -0,0 +1,102 @@
++import {
++  defaultInstanceIdForDriver,
++  ProviderDriverKind,
++  type ServerProvider,
++  type ServerProviderModel,
++} from "@t3tools/contracts";
++
++import type { OpenBotAgentSummary, OpenBotModelOption } from "./openbot-api.types";
++
++export const OPENBOT_EFFORT_OPTION_ID = "reasoningEffort";
++
++export type OpenBotModelChoice = Pick<
++  OpenBotAgentSummary,
++  "provider" | "model" | "reasoningEffort"
++>;
++
++const PROVIDER_LABELS: Readonly<Record<string, string>> = {
++  claude: "Claude",
++  codex: "Codex",
++  antigravity: "Antigravity",
++  cursor: "Cursor",
++  grok: "Grok",
++  opencode: "OpenCode",
++  copilot: "Copilot",
++  openrouter: "OpenRouter",
++  deepseek: "DeepSeek",
++};
++
++const titleCase = (value: string) => `${value.slice(0, 1).toUpperCase()}${value.slice(1)}`;
++
++const effortLabel = (effort: string) => (effort === "xhigh" ? "Extra High" : titleCase(effort));
++
++export const openBotDriverKind = (provider: string) =>
++  ProviderDriverKind.make(provider === "claude" ? "claudeAgent" : provider || "openbot");
++
++export const openBotInstanceId = (provider: string) =>
++  defaultInstanceIdForDriver(openBotDriverKind(provider));
++
++function toProviderModel(model: OpenBotModelOption, effortTitle: string): ServerProviderModel {
++  return {
++    slug: model.id,
++    name: model.name || model.id,
++    isCustom: false,
++    capabilities: {
++      optionDescriptors:
++        model.supportedReasoningEfforts.length > 1
++          ? [
++              {
++                type: "select",
++                id: OPENBOT_EFFORT_OPTION_ID,
++                label: effortTitle,
++                role: "reasoning",
++                options: model.supportedReasoningEfforts.map((effort) => ({
++                  id: effort,
++                  label: effortLabel(effort),
++                  ...(effort === model.defaultReasoningEffort ? { isDefault: true } : {}),
++                })),
++              },
++            ]
++          : [],
++    },
++  };
++}
++
++/** OpenBot's catalog in the shape T3 Code's model picker reads, one entry per provider. */
++export function openBotProviders(
++  models: readonly OpenBotModelOption[],
++  effortTitle: string,
++): readonly ServerProvider[] {
++  const byProvider = new Map<string, OpenBotModelOption[]>();
++  for (const model of models) {
++    byProvider.set(model.provider, [...(byProvider.get(model.provider) ?? []), model]);
++  }
++  return [...byProvider].map(([provider, options]) => ({
++    instanceId: openBotInstanceId(provider),
++    driver: openBotDriverKind(provider),
++    displayName: PROVIDER_LABELS[provider] ?? titleCase(provider),
++    enabled: true,
++    installed: true,
++    version: null,
++    status: "ready",
++    auth: { status: "authenticated" },
++    checkedAt: "1970-01-01T00:00:00.000Z",
++    models: options.map((model) => toProviderModel(model, effortTitle)),
++    slashCommands: [],
++    skills: [],
++  }));
++}
++
++/** Keeps the chosen effort when the new model has it too. */
++export function chooseOpenBotModel(
++  model: OpenBotModelOption,
++  currentEffort: string,
++): OpenBotModelChoice {
++  return {
++    provider: model.provider,
++    model: model.id,
++    reasoningEffort: model.supportedReasoningEfforts.includes(currentEffort)
++      ? currentEffort
++      : model.defaultReasoningEffort,
++  };
++}
+diff --git a/apps/web/src/openbot/openBotPreview.ts b/apps/web/src/openbot/openBotPreview.ts
+new file mode 100644
+index 0000000000..79e28dd6af
+--- /dev/null
++++ b/apps/web/src/openbot/openBotPreview.ts
+@@ -0,0 +1,8 @@
++export function stripPreviewMarkdown(value: string): string {
++  return value
++    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
++    .replace(/`+/g, "")
++    .replace(/\*\*|__|~~/g, "")
++    .replace(/\s+/g, " ")
++    .trim();
 +}
 diff --git a/apps/web/src/openbot/openBotRelay.test.ts b/apps/web/src/openbot/openBotRelay.test.ts
 new file mode 100644
